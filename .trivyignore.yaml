@@ -9,8 +9,8 @@
 #
 # The entries below are in upstream's docker:29-dind-rootless: Go modules its binaries were built
 # with, which only upstream can rebuild. The image adds no package, the floating tag already
-# resolves to the newest digest (sha256:5a703ad0d72cd5e4fb4beca8024d6eddef6d22a46ed1d9812bf3d24ff43ccbce
-# on 2026-11-24), and the daily base rebuild ships upstream's fix within a day of its release.
+# resolves to the newest digest (sha256:d12e914c6dbd549c4aa73d88ea64636cedce7e5b1320d89021f73a1a10774745
+# on 2026-12-09), and the daily base rebuild ships upstream's fix within a day of its release.
 # Review them when they expire: drop an entry the current digest no longer needs, otherwise extend
 # the date.
 vulnerabilities:
@@ -20,32 +20,30 @@ vulnerabilities:
       - usr/local/bin/ctr
       - usr/local/bin/rootlesskit
       - usr/local/bin/runc
-      - usr/local/libexec/docker/cli-plugins/docker-buildx
       - usr/local/libexec/docker/cli-plugins/docker-compose
     statement: &upstream-go >-
       A Go module upstream's docker:29-dind-rootless built this binary with; its newest digest
       still carries it, and only upstream can rebuild the binary.
-    expired_at: 2026-12-08
+    expired_at: 2026-12-23
   - id: CVE-2026-78669
     paths:
       - usr/local/bin/containerd-shim-runc-v2
       - usr/local/bin/ctr
       - usr/local/bin/runc
-      - usr/local/libexec/docker/cli-plugins/docker-buildx
     statement: *upstream-go
-    expired_at: 2026-12-08
+    expired_at: 2026-12-23
   - id: CVE-2026-39821
     paths:
       - usr/local/bin/runc
     statement: *upstream-go
-    expired_at: 2026-12-08
+    expired_at: 2026-12-23
   - id: CVE-2026-46600
     paths:
       - usr/local/bin/runc
     statement: *upstream-go
-    expired_at: 2026-12-08
+    expired_at: 2026-12-23
   - id: CVE-2026-17106
     paths:
       - usr/local/libexec/docker/cli-plugins/docker-buildx
     statement: *upstream-go
-    expired_at: 2026-12-08
+    expired_at: 2026-12-23
