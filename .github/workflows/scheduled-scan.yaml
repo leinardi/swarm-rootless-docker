@@ -124,7 +124,7 @@ jobs:
   # daily release again. Once an entry expires within ten days (more than the week between these
   # runs), trivyignore-refresh scans the released images and the base the next release builds on
   # with the latest Trivy, without the ignore file, and opens a pull request that drops the entries
-  # no image needs, trims their paths, and extends the rest by 30 days. The pull request is the
+  # no image needs and extends the rest by 30 days. The pull request is the
   # reminder; it needs a review, since an extended entry's statement may no longer be true. Only on
   # main: the pull request is based on the commit the refresh read.
   ignorefile:

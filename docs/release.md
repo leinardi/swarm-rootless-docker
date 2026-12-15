@@ -207,7 +207,7 @@ daily release. The scheduled scan's `ignorefile` job therefore runs gh-composite
 `trivyignore-refresh`: once an entry expires within ten days (more than the week between runs),
 it scans the released images and the current base digest with the latest Trivy, without the
 ignore file, and opens a pull request (`ci(release): refresh the expiring Trivy exceptions`) that
-drops the entries no image needs any more, trims their paths, and extends the rest by 30 days. It
+drops the entries no image needs any more and extends the rest by 30 days. It
 never adds an entry, and an entry without a valid `expired_at` fails the job. Review the pull
 request before the date: check that each extended entry's statement is still true, then merge it.
 An extension by hand follows the same rule, about a month: two weeks or less is inside the ten days
