@@ -206,4 +206,5 @@ Trivy enforces each entry's `expired_at`: from that date the finding counts agai
 daily release. The scheduled scan therefore also runs `.github/scripts/trivyignore-expiry.sh`,
 which fails on an entry that expires within ten days (more than the week between runs), or has no
 valid `expired_at`. Review each entry it names before the date: scan the current base digest with
-the latest Trivy, drop the entries the digest no longer needs, and extend the rest.
+the latest Trivy, drop the entries the digest no longer needs, and extend the rest by about a month.
+An extension of two weeks or less is inside the ten days again by the next weekly run, and fails it.

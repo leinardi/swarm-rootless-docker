@@ -9,41 +9,39 @@
 #
 # The entries below are in upstream's docker:29-dind-rootless: Go modules its binaries were built
 # with, which only upstream can rebuild. The image adds no package, the floating tag already
-# resolves to the newest digest (sha256:d12e914c6dbd549c4aa73d88ea64636cedce7e5b1320d89021f73a1a10774745
-# on 2026-12-09), and the daily base rebuild ships upstream's fix within a day of its release.
+# resolves to the newest digest (sha256:050be9f76fef6484506bdafa3ff56fe4632d37dbc0c6ae961cf85be06a89da1a
+# on 2026-12-15), and the daily base rebuild ships upstream's fix within a day of its release.
 # Review them when they expire: drop an entry the current digest no longer needs, otherwise extend
-# the date.
+# the date by about a month. The scheduled scan fails on an entry within ten days of its expiry, so
+# an extension of two weeks or less fails the very next weekly run.
 vulnerabilities:
   - id: CVE-2026-78661
     paths:
       - usr/local/bin/containerd-shim-runc-v2
       - usr/local/bin/ctr
-      - usr/local/bin/rootlesskit
       - usr/local/bin/runc
       - usr/local/libexec/docker/cli-plugins/docker-compose
     statement: &upstream-go >-
       A Go module upstream's docker:29-dind-rootless built this binary with; its newest digest
       still carries it, and only upstream can rebuild the binary.
-    expired_at: 2026-12-23
+    expired_at: 2027-01-19
   - id: CVE-2026-78669
     paths:
-      - usr/local/bin/containerd-shim-runc-v2
-      - usr/local/bin/ctr
       - usr/local/bin/runc
     statement: *upstream-go
-    expired_at: 2026-12-23
+    expired_at: 2027-01-19
   - id: CVE-2026-39821
     paths:
       - usr/local/bin/runc
     statement: *upstream-go
-    expired_at: 2026-12-23
+    expired_at: 2027-01-19
   - id: CVE-2026-46600
     paths:
       - usr/local/bin/runc
     statement: *upstream-go
-    expired_at: 2026-12-23
+    expired_at: 2027-01-19
   - id: CVE-2026-17106
     paths:
       - usr/local/libexec/docker/cli-plugins/docker-buildx
     statement: *upstream-go
-    expired_at: 2026-12-23
+    expired_at: 2027-01-19
