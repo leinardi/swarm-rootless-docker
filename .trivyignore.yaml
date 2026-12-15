@@ -12,8 +12,8 @@
 # resolves to the newest digest (sha256:050be9f76fef6484506bdafa3ff56fe4632d37dbc0c6ae961cf85be06a89da1a
 # on 2026-12-15), and the daily base rebuild ships upstream's fix within a day of its release.
 # Review them when they expire: drop an entry the current digest no longer needs, otherwise extend
-# the date by about a month. The scheduled scan fails on an entry within ten days of its expiry, so
-# an extension of two weeks or less fails the very next weekly run.
+# the date by about a month. Within ten days of an expiry the scheduled scan opens a pull request
+# that does this (docs/release.md); an extension of two weeks or less is due again within a week.
 vulnerabilities:
   - id: CVE-2026-78661
     paths:
