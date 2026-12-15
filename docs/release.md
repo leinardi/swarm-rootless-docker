@@ -203,8 +203,17 @@ a finding only upstream's base can fix, with a reviewed `.trivyignore.yaml` entr
 until the daily base rebuild ships upstream's fix.
 
 Trivy enforces each entry's `expired_at`: from that date the finding counts again and fails the
-daily release. The scheduled scan therefore also runs `.github/scripts/trivyignore-expiry.sh`,
-which fails on an entry that expires within ten days (more than the week between runs), or has no
-valid `expired_at`. Review each entry it names before the date: scan the current base digest with
-the latest Trivy, drop the entries the digest no longer needs, and extend the rest by about a month.
-An extension of two weeks or less is inside the ten days again by the next weekly run, and fails it.
+daily release. The scheduled scan's `ignorefile` job therefore runs gh-composite-actions'
+`trivyignore-refresh`: once an entry expires within ten days (more than the week between runs),
+it scans the released images and the current base digest with the latest Trivy, without the
+ignore file, and opens a pull request (`ci(release): refresh the expiring Trivy exceptions`) that
+drops the entries no image needs any more, trims their paths, and extends the rest by 30 days. It
+never adds an entry, and an entry without a valid `expired_at` fails the job. Review the pull
+request before the date: check that each extended entry's statement is still true, then merge it.
+An extension by hand follows the same rule, about a month: two weeks or less is inside the ten days
+again by the next weekly run.
+
+The pull request is opened with a GitHub App installation token (repository variable
+`TRIVYIGNORE_APP_CLIENT_ID`, secret `TRIVYIGNORE_APP_PRIVATE_KEY`; the App needs contents and pull
+requests write), since one opened with `GITHUB_TOKEN` starts no `pull_request` workflow and
+`ci-result` would never report on it.

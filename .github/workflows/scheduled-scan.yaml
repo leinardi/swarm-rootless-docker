@@ -5,8 +5,8 @@ name: Scheduled scan
 # own gates: trivy-gate (the latest Trivy, fixable HIGH and CRITICAL findings, .trivyignore.yaml)
 # and cargo-deny. A failure fails the run, which is what makes it visible: fix it with a new
 # release, or, for a finding only upstream's base can fix, a reviewed .trivyignore.yaml entry until
-# the daily base rebuild ships upstream's fix. The entries themselves are checked too: one that
-# expires within ten days fails the run, a week ahead of the daily release it would otherwise fail.
+# the daily base rebuild ships upstream's fix. The entries themselves are checked too: once one
+# expires within ten days, a pull request refreshes them, ahead of the daily release it would fail.
 on:
   schedule:
     # Mondays, 06:17 UTC: off the hour, when scheduled runs pile up.
@@ -121,11 +121,20 @@ jobs:
           platform: ${{ env.PLATFORMS }}
 
   # Trivy enforces each .trivyignore.yaml entry's expired_at: on that date the finding fails the
-  # daily release again. Ten days is more than the week between these runs, so every entry fails
-  # one of them before it expires, while it can still be reviewed without a failed release.
+  # daily release again. Once an entry expires within ten days (more than the week between these
+  # runs), trivyignore-refresh scans the released images and the base the next release builds on
+  # with the latest Trivy, without the ignore file, and opens a pull request that drops the entries
+  # no image needs, trims their paths, and extends the rest by 30 days. The pull request is the
+  # reminder; it needs a review, since an extended entry's statement may no longer be true. Only on
+  # main: the pull request is based on the commit the refresh read.
   ignorefile:
+    needs: images
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read # the images, should the package not be public
 
     steps:
       - name: Checkout
@@ -133,8 +142,58 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check the .trivyignore.yaml expiries
-        run: bash .github/scripts/trivyignore-expiry.sh .trivyignore.yaml 10
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The released images behind the floating tags, and the runtime base the Dockerfile names,
+      # resolved once to its digest: the next release builds on it, so an entry it still needs stays.
+      - name: List the images the entries cover
+        id: images
+        env:
+          IMAGES_JSON: ${{ needs.images.outputs.images }}
+        run: |
+          set -euo pipefail
+          base=$(awk '$1 == "FROM" && $NF == "runtime" { print $2 }' deployments/docker/Dockerfile)
+          if ! [[ "$base" =~ ^docker\.io/library/docker:[1-9][0-9]*-dind-rootless$ ]]; then
+            echo "The runtime stage is FROM '$base', not docker.io/library/docker:<major>-dind-rootless." >&2
+            exit 1
+          fi
+          digest=$(docker buildx imagetools inspect "$base" --format '{{json .Manifest}}' | jq -r '.digest')
+          if ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "$base resolves to '$digest', not an index digest." >&2
+            exit 1
+          fi
+          {
+            echo "list<<EOF"
+            jq -r --arg repo "$IMAGE_REPO" --arg platform "$PLATFORMS" \
+              '.[] | "\($repo)@\(.digest) \($platform)"' <<<"$IMAGES_JSON"
+            echo "${base%%:*}@$digest $PLATFORMS"
+            echo "EOF"
+          } >>"$GITHUB_OUTPUT"
+
+      # The pull request needs an App token: one opened with GITHUB_TOKEN starts no pull_request
+      # workflow, so ci-result would never report on it.
+      - name: Create the pull request token
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.TRIVYIGNORE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.TRIVYIGNORE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Refresh the .trivyignore.yaml exceptions
+        uses: leinardi/gh-composite-actions/trivyignore-refresh@2562d7531fa25891080f01033b93173a618a0588 # unreleased: PR #17, move to v1.5.0
+        with:
+          github-token: ${{ steps.token.outputs.token }}
+          images: ${{ steps.images.outputs.list }}
+          window-days: "10"
+          extend-days: "30"
+          commit-message: "ci(release): refresh the expiring Trivy exceptions"
 
   dependencies:
     runs-on: ubuntu-latest
