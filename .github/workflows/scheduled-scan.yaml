@@ -187,7 +187,7 @@ jobs:
           permission-pull-requests: write
 
       - name: Refresh the .trivyignore.yaml exceptions
-        uses: leinardi/gh-composite-actions/trivyignore-refresh@bd35ac9d993a9693c8b189b65aa6922b77058a59 # unreleased: PR #17, move to v1.5.0
+        uses: leinardi/gh-composite-actions/trivyignore-refresh@ae1563bd635de8e70b9b3f407aa8e04abc45f394 # v1.5.0
         with:
           github-token: ${{ steps.token.outputs.token }}
           images: ${{ steps.images.outputs.list }}
