@@ -253,8 +253,9 @@ jobs:
           to-ref: ${{ github.event.pull_request.head.sha }}
 
   # Decides which path-gated jobs this run needs, from the paths the checked-out commit changes
-  # (.github/scripts/ci-changes.sh, the only writer of these outputs): code, and deps (an input of
-  # make rust-deny changed, so the audit job runs). A pull_request run checks out the merge commit,
+  # (.github/scripts/ci-changes.sh, the only writer of these outputs): code (false when only docs
+  # changed, so a pull request skips the image job), and deps (an input of make rust-deny changed,
+  # so the audit job runs). A pull_request run checks out the merge commit,
   # whose first parent is the base, so two commits are fetched; any other event needs no diff.
   changes:
     runs-on: ubuntu-latest
@@ -398,11 +399,16 @@ jobs:
   # tested on (docs/release.md, "What CI proves").
   #
   # Never skipped on a push or a dispatch: release.yaml gates on ci-result of the exact commit it
-  # releases. Nothing here needs a secret: the prebuilt target never touches dhi.io, and the base is
+  # releases. A pull request skips it only when the changes job says code=false: every changed path
+  # is on ci-changes.sh's docs list, which nothing here reads. Anything but that exact false (a
+  # missing output included) runs it, and ci-result accepts the skip only on that false, on a pull
+  # request. Nothing here needs a secret: the prebuilt target never touches dhi.io, and the base is
   # on Docker Hub, so a pull request from a fork runs it in full too. Ubuntu runners restrict
   # unprivileged user namespaces through AppArmor, which rootlesskit needs: the job lifts the
   # restriction on its own throwaway runner.
   image:
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.code != 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -486,7 +492,8 @@ jobs:
   # decides (if: always(), which meta/tests/ci_gates.rs holds: without it, the audit job's intended
   # skip on every push, or a failed changes job, would skip this one too). The rules are
   # .github/scripts/ci-result.sh's: changes must succeed; conventional-commits may be skipped off
-  # pull requests; audit may be skipped only on the changes job's exact deps=false. Every job of
+  # pull requests; audit may be skipped only on the changes job's exact deps=false, and image only
+  # on a pull request with its exact code=false. Every job of
   # this workflow but the reviewdog annotations is needed here (meta/tests/ci_gates.rs).
   ci-result:
     if: always()

@@ -32,9 +32,8 @@
 #       reaches OUTPUT_FILE. Changed paths are never printed: a path is the pull request author's
 #       text, and a line of it could read as a workflow command.
 #
-#   code  false only when every changed path is on the docs list below. A path that is not on
-#         it runs the code jobs: unlisted means "may matter". (Until the docs list lands, always
-#         true.)
+#   code  false only when every changed path is on the docs list below, and the image job is then
+#         skipped. A path that is not on it runs the image job: unlisted means "may matter".
 #   deps  true when any changed path is an input of make rust-deny (its list below), which the
 #         audit job checks with the advisories. This list is explicit, so a path that is not on it
 #         skips the audit: a new input of make rust-deny must join it.
@@ -83,6 +82,21 @@ fallback() {
 	exit 0
 }
 
+# A path the image job cannot read: the docs and agent files the build context leaves out
+# (.dockerignore: docs, *.md, .agents, .serena), the licence, and configuration of tools CI's image
+# job does not run (CodeRabbit; Trivy runs only in the release). Nothing the image checks or the
+# integration tests read may be added here: a listed path skips the image job.
+is_docs() {
+	case "$1" in
+	docs/* | *.md | .agents/* | .serena/* | LICENSE | .coderabbit.yaml | .trivyignore.yaml)
+		return 0
+		;;
+	*)
+		return 1
+		;;
+	esac
+}
+
 # An input of make rust-deny: the manifests and the lock, its configuration, the make files that
 # define the recipe (and the bootstrap script the Makefile runs before loading them), cargo's
 # configuration and toolchain, the workflow that runs it, and the gate's own scripts, so a change
@@ -117,9 +131,13 @@ if ! git diff -z --no-renames --name-only 'HEAD^1' HEAD >"${paths}"; then
 fi
 
 count=0
+code=false
 deps=false
 while IFS= read -r -d '' path; do
 	count=$((count + 1))
+	if ! is_docs "${path}"; then
+		code=true
+	fi
 	if is_deps_input "${path}"; then
 		deps=true
 	fi
@@ -130,4 +148,4 @@ if [[ "${count}" -eq 0 ]]; then
 fi
 
 echo "${count} changed path(s)"
-emit true "${deps}"
+emit "${code}" "${deps}"

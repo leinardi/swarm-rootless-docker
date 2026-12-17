@@ -29,6 +29,8 @@
 #   conventional-commits  may be skipped when EVENT is not pull_request (it runs on pull requests).
 #   audit                 may be skipped only when DEPS is exactly false: what ci-changes.sh
 #                         writes when no input of make rust-deny changed (and off pull requests).
+#   image                 may be skipped only on a pull request whose CODE is exactly false: every
+#                         changed path is on ci-changes.sh's docs list.
 #   anything else         must succeed.
 #
 # Every comparison is case-sensitive (jq's ==): FALSE, an empty value or anything but the exact
@@ -66,6 +68,12 @@ failed="$(jq -r --arg event "${EVENT}" --arg code "${CODE}" --arg deps "${DEPS}"
           .key == "audit"
           and .value.result == "skipped"
           and $deps == "false"
+        )
+        or (
+          $event == "pull_request"
+          and .key == "image"
+          and .value.result == "skipped"
+          and $code == "false"
         )
       ) | not
     )

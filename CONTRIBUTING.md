@@ -23,6 +23,10 @@ Then:
 Read [AGENTS.md](AGENTS.md) for the layout, the coding rules and the validation matrix a change
 must pass.
 
+In CI, a pull request that changes only documentation (`docs/`, Markdown files, `.agents/`, the
+licence and a few tool configs: `.github/scripts/ci-changes.sh` has the list) skips the image
+build and the integration tests; every other check still runs.
+
 ## Commit messages
 
 All commits must follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/)

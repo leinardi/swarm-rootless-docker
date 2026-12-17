@@ -111,7 +111,24 @@ run "$(needs image=cancelled)" push true false
 expect_fail "a cancellation" "image: cancelled"
 
 run "$(needs image=skipped)" pull_request true false
-expect_fail "image skipped" "image: skipped"
+expect_fail "image skipped on a code pull request" "image: skipped"
+
+run "$(needs image=skipped audit=skipped)" pull_request false false
+expect_pass "a docs-only pull request skips image and audit"
+
+for code in "" true FALSE False " false" "false "; do
+	run "$(needs image=skipped)" pull_request "${code}" true
+	expect_fail "image skipped with code='${code}'" "image: skipped"
+done
+
+run "$(needs image=skipped audit=skipped conventional-commits=skipped)" push false false
+expect_fail "image skipped on a push, even with code=false" "image: skipped"
+
+run "$(needs image=skipped audit=skipped conventional-commits=skipped)" workflow_dispatch false false
+expect_fail "image skipped on a dispatch, even with code=false" "image: skipped"
+
+run "$(needs image=failure)" pull_request false false
+expect_fail "image failed on a docs-only pull request" "image: failure"
 
 run "$(needs changes=failure audit=skipped image=skipped rust=skipped)" pull_request "" ""
 expect_fail "changes failed" "changes: failure"
