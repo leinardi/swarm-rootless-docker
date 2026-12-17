@@ -55,8 +55,8 @@
 #       names, so the floating <major>-uid<UID> tags may point at it, and false otherwise.
 #
 # Environment: EVENT (schedule or workflow_dispatch), VERSION_INPUT (the dispatch's version, may be
-# empty), HEAD_CI (schedule only: green when require-ci-green passed on HEAD, checked once, and
-# not-green otherwise), REPOSITORY (owner/name), IMAGE_REPO, IMAGE_VARIANTS (UID:GID pairs,
+# empty), HEAD_CI (schedule only: green when require-ci-green passed on HEAD and HEAD passes
+# make rust-deny with the day's advisories, each checked once, and not-green otherwise), REPOSITORY (owner/name), IMAGE_REPO, IMAGE_VARIANTS (UID:GID pairs,
 # space-separated), RELEASE_TAG_REGEX, GITHUB_OUTPUT, and optionally GITHUB_STEP_SUMMARY and SVU
 # (the svu command).
 #
@@ -420,7 +420,7 @@ plan() {
 		if [[ "${EVENT}" == workflow_dispatch || "${HEAD_CI}" == green ]]; then
 			emit head "${head}" "${next}" "${current}"
 		fi
-		warn "Commits since ${current} would release ${next}, but ci-result is not green on HEAD (${head}) yet. They wait for a green run; only a base rebuild of ${current} was considered."
+		warn "Commits since ${current} would release ${next}, but ci-result is not green on HEAD (${head}) yet, or HEAD fails the day's advisories. They wait for both; only a base rebuild of ${current} was considered."
 	elif [[ "${EVENT}" == workflow_dispatch ]]; then
 		die "no feat/fix or breaking-change commit since ${current}, so there is nothing to bump; dispatch an explicit version to force one"
 	fi
