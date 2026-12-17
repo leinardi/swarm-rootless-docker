@@ -346,6 +346,13 @@ const ALLOWED: &[AllowedFragment<'static>] = &[
         fragment: "continue-on-error: true # a schedule only asks whether HEAD passes today's advisories; audit is the gate",
         reason: "the schedule's read of HEAD's advisories, not a gate",
     },
+    // The cargo-deny that check runs: one that fails to install fails the check, which also means
+    // "not green", and never stops the plan of a recovery or a base rebuild.
+    AllowedFragment {
+        file: RELEASE,
+        fragment: "continue-on-error: true # a missing cargo-deny fails the HEAD check below, which means not green",
+        reason: "the set-up of the schedule's read of HEAD's advisories, not a gate",
+    },
     // A recovery that reuses a published image scans it again, but cannot change it: its findings
     // are reported as a warning by the step after, not a failure of the publish.
     AllowedFragment {

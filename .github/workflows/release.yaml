@@ -112,7 +112,8 @@ jobs:
   plan:
     needs: guard
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 15 minutes for the plan itself, after at most 15 for the schedule's bounded checks of HEAD.
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: read # the published images' base digest labels
@@ -168,21 +169,24 @@ jobs:
       # audit on the day's advisories. A schedule therefore also asks whether HEAD passes make
       # rust-deny today, once CI is green on it: if not, HEAD counts as not green, and the plan
       # considers a base rebuild of the latest release, which an advisory against HEAD's graph
-      # alone does not block. Not the gate either (the audit job is): a failure of the check only
-      # means "not green". The two set-up steps fail the plan, as a broken runner should.
-      - name: Set up Rust (schedule)
-        if: github.event_name == 'schedule' && steps.head-ci.outcome == 'success'
-        run: rustup toolchain install --no-self-update
-
+      # alone does not block. Not the gate either (the audit job is), and nothing here may stop the
+      # plan: a recovery or a base rebuild is chosen without HEAD, so a failure or a timeout of
+      # either step only means "not green" (a cargo-deny that did not install fails the check).
       - name: Set up cargo-deny (schedule)
         if: github.event_name == 'schedule' && steps.head-ci.outcome == 'success'
+        continue-on-error: true # a missing cargo-deny fails the HEAD check below, which means not green
+        timeout-minutes: 5
         uses: leinardi/gh-composite-actions/setup-cargo-deny@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
 
       - name: Check HEAD against today's advisories (schedule)
         id: head-audit
         if: github.event_name == 'schedule' && steps.head-ci.outcome == 'success'
         continue-on-error: true # a schedule only asks whether HEAD passes today's advisories; audit is the gate
-        run: make rust-deny
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          rustup toolchain install --no-self-update
+          make rust-deny
 
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
