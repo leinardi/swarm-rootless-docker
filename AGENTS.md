@@ -138,9 +138,10 @@ A Cargo workspace: the root package `swarm-rootless-docker` (the binary) and `me
   `.trivyignore.yaml` lists the scans' accepted findings.
 - `droast.toml` — the Dockerfile Roast policy (the seven required OCI labels, strict labels, a
   required ShellCheck bridge); `.dclintrc` — the Compose lint rules.
-- `scripts/` — `image-test.sh` (`make image-test`), `check-license-headers.sh`,
-  `hooks/rustfmt-on-edit.sh` (the Claude Code edit hook in `.claude/settings.json`) and
-  make-common's `bootstrap-mk-common.sh`.
+- `.license-headers.conf` — which files carry the license header and its text, for make-common's
+  `check-license-headers` hook.
+- `scripts/` — `image-test.sh` (`make image-test`), `hooks/rustfmt-on-edit.sh` (the Claude Code
+  edit hook in `.claude/settings.json`) and make-common's `bootstrap-mk-common.sh`.
 
 ### Generated or vendored: never hand-edit
 
@@ -206,7 +207,7 @@ Run before considering an edit done. `make check` applies to every row.
 | `Cargo.toml`, `meta/Cargo.toml`, `Cargo.lock`, `deny.toml` | `make verify`, `make rust-deny` (network; the commit hook runs it too), `cargo test --locked -p meta --test toolchain --test workspace_lints` |
 | the rust-common `tag` in the root `Cargo.toml` | `cargo fetch` (only rust-common lines change in `Cargo.lock`), then `make verify` and `make rust-deny`, with the network ([Shared crates](#shared-crates-rust-common)); the `[patch]` table and a patched `Cargo.lock` are never committed |
 | `rust-toolchain.toml`, `clippy.toml`, `rustfmt.toml` | `make verify`, `cargo test --locked -p meta --test toolchain` |
-| `scripts/check-license-headers.sh` | `scripts/check-license-headers.sh` |
+| `.license-headers.conf` | `pre-commit run check-license-headers --all-files --verbose` |
 | `scripts/hooks/rustfmt-on-edit.sh` | shellcheck (in `make check`); run it once by editing a `.rs` file in Claude Code |
 | `droast.toml`, `.dclintrc` | `make check` (droast and dclint) |
 | `deployments/docker/Dockerfile`, `scripts/image-test.sh` | `make image-build-test`, `cargo test --locked -p meta --test dockerfiles --test release`; a new Docker major also updates the README and the Compose example (the release meta test names them) |
@@ -283,8 +284,9 @@ declares `[lints] workspace = true`, and every lint and test command runs worksp
   (`RUST_BUILD_ENV :=`).
 - Every Rust and shell file, the Makefile and the repo-local `.mk` fragments carry the MIT license
   header, with the year of the file's first commit (copy it from any Rust or shell file, or use the
-  IntelliJ MIT copyright profile in `.idea/copyright/`). The `check-license-headers` pre-commit hook
-  (`scripts/check-license-headers.sh`) checks the whole tree; the make-common files are exempt.
+  IntelliJ MIT copyright profile in `.idea/copyright/`). The `check-license-headers` pre-commit hook,
+  from make-common, checks the whole tree with `.license-headers.conf`; the make-common files are
+  exempt.
 - `SWARM_ROOTLESS_DOCKER_REQUIRE_TOOLS=1` (set by the `rust` CI job) turns a missing external tool
   a unit test drives (`setfacl`, in the probe's tests) into a failure instead of a skip.
 - Pin every action and reusable workflow by full commit SHA, with the version in a trailing comment

@@ -15,9 +15,7 @@
       "Bash(cargo clippy *)",
       "Bash(cargo fmt *)",
       "Bash(rustfmt *)",
-      "Bash(pre-commit run *)",
-      "Bash(scripts/check-*.sh)",
-      "Bash(scripts/check-*.sh *)"
+      "Bash(pre-commit run *)"
     ]
   },
   "hooks": {
