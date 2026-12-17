@@ -61,7 +61,8 @@ as well. Turn it on only on a throwaway node: never on a machine that is part of
   offline;
 - `audit`: `make rust-deny`, advisories included, on a pull request that changes one of its
   inputs (a push skips it: the release's own `audit` checks the commit it releases);
-- `image`: the release's packaging path, for every variant the release ships: checks the
+- `image` (skipped on a pull request that changes only documentation): the release's packaging
+  path, for every variant the release ships: checks the
   Dockerfile's pins, builds the launcher with the release's make target and the image from it
   (`make image-build-prebuilt`, which replaces the Dockerfile's `dhi.io` build stage, so no secret
   is needed and a fork's pull request runs it too), runs the image checks with the launcher's

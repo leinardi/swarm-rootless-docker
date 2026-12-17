@@ -66,7 +66,8 @@ only annotate pull requests). `rust` runs cargo-deny's licences, bans and source
 (`make rust-deny-offline`); `audit` runs the full `make rust-deny`, advisories included, only on
 a pull request that changes an input of it (`changes`). `image` tests the release's packaging
 path for every variant: `make image-build-prebuilt`, `make image-test` with `IMAGE_TEST_BINARY`
-(the image's launcher must be that binary), and the integration tests; it needs no secret.
+(the image's launcher must be that binary), and the integration tests; it needs no secret, and a
+pull request that changes only documentation skips it (`changes`).
 `workflow-scripts` runs the workflows' script tests:
 
 ```bash
@@ -249,6 +250,9 @@ declares `[lints] workspace = true`, and every lint and test command runs worksp
 - **Only `changes` decides a path-based skip.** `.github/scripts/ci-changes.sh` (ci.yaml's
   `changes` job, its only writer) reads the changed paths of the merge commit a pull request run
   checked out.
+  - `image` is skipped only on a pull request whose every path is on the script's docs list. An
+    unlisted path, or a diff the script cannot establish, runs it. Nothing the image checks or the
+    integration tests read may join that list.
   - `audit` runs only when a path is on the script's explicit list of `make rust-deny`'s inputs,
     or when the diff cannot be established. An unlisted path skips it, so a new input of
     `make rust-deny` must join the list.
@@ -262,7 +266,8 @@ declares `[lints] workspace = true`, and every lint and test command runs worksp
     the run. `ci-result` accepts a skip only on an explicit lowercase `false`
     (`.github/scripts/ci-result.sh`).
   - Off pull requests `conventional-commits` keeps its own exception. A normal push to `main`
-    skips exactly `audit` (the release runs its own) and `conventional-commits`.
+    skips exactly `audit` (the release runs its own) and `conventional-commits`; it never skips
+    `image`.
 - **Version strings:** `src/version.rs` reads `SWARM_ROOTLESS_DOCKER_VERSION`,
   `SWARM_ROOTLESS_DOCKER_COMMIT` and `SWARM_ROOTLESS_DOCKER_DATE` at compile time (service-kit's
   `buildinfo!`), falling back to `dev`, `none` and `unknown`; an empty variable stamps the empty

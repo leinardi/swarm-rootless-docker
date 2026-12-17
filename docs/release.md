@@ -107,7 +107,9 @@ stops if either is missing, a recovery whose tag already exists included; a dry 
 ## What CI proves
 
 The release does not run the test, lint and integration suites again: `ci-result` on the commit
-stands for them. That holds because CI's `image` job builds what the release ships, the same way:
+stands for them. That holds because CI's `image` job builds what the release ships, the same way.
+It runs on every push to `main` (the run the release gates on) and on every pull request that
+changes more than documentation; a docs-only pull request skips it (`.github/scripts/ci-changes.sh`):
 
 | Check | CI (`ci.yaml`, every variant, linux/amd64) | Release |
 | --- | --- | --- |

@@ -55,6 +55,7 @@ fail() {
 # A fresh repository on main with a base tree that has a file in every listed place, and a
 # pull request branch "pr" checked out from it.
 new_repo() {
+	local path
 	case_count=$((case_count + 1))
 	repo="${work}/case${case_count}"
 	mkdir -p "${repo}/src" "${repo}/docs" "${repo}/meta" "${repo}/.mk" "${repo}/scripts" \
@@ -135,13 +136,51 @@ new_repo
 change docs/guide.md README.md
 merge
 run_script pull_request
-expect "docs only: no dependency input" true false
+expect "docs only" false false
 
 new_repo
 change docs/guide.md src/main.rs
 merge
 run_script pull_request
 expect "docs and code: no dependency input" true false
+
+new_repo
+change .agents/skills/review/SKILL.md .serena/project.yml LICENSE .coderabbit.yaml \
+	.trivyignore.yaml docs/nested/deep/page.md .github/PULL_REQUEST_TEMPLATE.md
+merge
+run_script pull_request
+expect "every docs-list entry" false false
+
+for extra in src/main.rs README.txt docs.md.rs scripts/image-test.sh tests/integration/life.rs \
+	deployments/docker/Dockerfile .dockerignore LICENSE.txt .github/workflows/release.yaml \
+	testdata/nfs4/acl.txt unknown-file; do
+	new_repo
+	change docs/guide.md "${extra}"
+	merge
+	run_script pull_request
+	expect "docs and ${extra}" true false
+done
+
+new_repo
+git -C "${repo}" mv src/main.rs docs/main.rs
+git -C "${repo}" commit -q -m "chore(test): move"
+merge
+run_script pull_request
+expect "a source file moved into docs: both sides count" true false
+
+new_repo
+git -C "${repo}" rm -q src/main.rs
+git -C "${repo}" commit -q -m "chore(test): delete"
+merge
+run_script pull_request
+expect "a deleted source file" true false
+
+new_repo
+git -C "${repo}" rm -q docs/guide.md
+git -C "${repo}" commit -q -m "chore(test): delete"
+merge
+run_script pull_request
+expect "a deleted docs file" false false
 
 new_repo
 change Cargo.lock
@@ -247,7 +286,7 @@ new_repo
 change "docs/with space.md" $'docs/with\nnewline.md'
 merge
 run_script pull_request
-expect "paths with a space and a newline" true false
+expect "paths with a space and a newline" false false
 if [[ "${log}" == *"newline"* || "${log}" == *"with space"* ]]; then
 	fail "changed paths are never printed: ${log}"
 else
@@ -258,7 +297,7 @@ new_repo
 change $'docs/x\nCargo.lock'
 merge
 run_script pull_request
-expect "a newline in a path does not forge a dependency input" true false
+expect "a newline in a path does not forge a dependency input" false false
 
 new_repo
 change Cargo.lock

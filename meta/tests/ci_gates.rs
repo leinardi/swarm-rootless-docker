@@ -45,6 +45,11 @@ const ANNOTATIONS: &[&str] = &[
 /// The `audit` job's condition: it runs on anything but the changes job's explicit false.
 const AUDIT_IF: &str = "needs.changes.outputs.deps != 'false'";
 
+/// The `image` job's condition: a push or a dispatch always runs it, and a pull request on
+/// anything but the changes job's explicit false.
+const IMAGE_IF: &str =
+    "github.event_name != 'pull_request' || needs.changes.outputs.code != 'false'";
+
 /// How the `changes` step runs the script, with the runner's own variables.
 const CHANGES_RUN: &str =
     r#".github/scripts/ci-changes.sh "${GITHUB_EVENT_NAME}" "${GITHUB_OUTPUT}""#;
@@ -175,6 +180,23 @@ fn the_audit_runs_unless_changes_says_false() {
         yaml::jobs(&document)["audit"].needs,
         ["changes"],
         "{CI}'s audit needs"
+    );
+}
+
+/// `image` needs `changes`, runs on every push and dispatch, and on a pull request on anything
+/// but its explicit `code=false`.
+#[test]
+fn the_image_runs_unless_a_pull_request_changes_only_docs() {
+    let document = parse(&ci_text());
+    assert_eq!(
+        job(&document, "image")["if"].as_str(),
+        Some(IMAGE_IF),
+        "{CI}'s image condition"
+    );
+    assert_eq!(
+        yaml::jobs(&document)["image"].needs,
+        ["changes"],
+        "{CI}'s image needs"
     );
 }
 
