@@ -173,6 +173,14 @@ merge
 run_script pull_request
 expect "Makefile only" true true
 
+for makefile in GNUmakefile makefile; do
+	new_repo
+	change "${makefile}"
+	merge
+	run_script pull_request
+	expect "${makefile} only" true true
+done
+
 new_repo
 change .mk/rust.mk
 merge
