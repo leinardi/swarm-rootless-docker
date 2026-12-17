@@ -387,10 +387,11 @@ jobs:
       - name: Check the Rust dependencies with cargo-deny
         run: make rust-deny
 
-  # The release's packaging path, on every pull request and every push to main, for every variant
-  # the release ships (IMAGE_VARIANTS, as release.yaml's): the static launcher binary built with the
-  # release's own make target (image-binary), then the image from it through the named context that
-  # replaces the Dockerfile's build stage (image-build-prebuilt), on the floating base tag. Each
+  # The release's packaging path, on every push to main and every pull request that changes more
+  # than docs, for every variant the release ships (IMAGE_VARIANTS, as release.yaml's): the static
+  # launcher binary built with the release's own make target (image-binary), then the image from it
+  # through the named context that replaces the Dockerfile's build stage (image-build-prebuilt), on
+  # the floating base tag. Each
   # variant runs the image checks, which also compare the image's launcher with that binary by
   # sha256; the variant the integration tests are written for (INTEGRATION_VARIANT) runs them
   # against the runner's Docker, Swarm included. linux/amd64 only: it is the one platform the
