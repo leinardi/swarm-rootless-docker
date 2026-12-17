@@ -111,14 +111,14 @@ stops if either is missing, a recovery whose tag already exists included; a dry 
 The release does not run the test, lint and integration suites again: `ci-result` on the commit
 stands for them. That holds because CI's `image` job builds what the release ships, the same way.
 It runs on every push to `main` (the run the release gates on) and on every pull request that
-changes more than documentation; a docs-only pull request skips it (`.github/scripts/ci-changes.sh`):
+changes more than documentation; a docs-only pull request skips it (`.github/ci-changes.rules`):
 
 | Check | CI (`ci.yaml`, every variant, linux/amd64) | Release |
 | --- | --- | --- |
 | Dockerfile pins (`check-pinned-bases`) | yes | yes, on the commit it builds |
 | fmt, clippy, unit and meta tests, docs | yes | no (`ci-green`) |
 | cargo-deny licences, bans, sources | yes (`rust`, offline) | yes (`audit`) |
-| cargo-deny advisories | only on a pull request that changes an input of `make rust-deny` (`audit`) | yes (`audit`, the day's advisories) |
+| cargo-deny advisories | only on a pull request that changes an input of `make rust-deny`, or a path the rules do not know (`audit`) | yes (`audit`, the day's advisories) |
 | Launcher from `make image-binary` | yes | yes |
 | Image from that binary (the build context) | yes, on the base tag | yes, on the plan's base digest |
 | Image's launcher is that binary (sha256) | yes (`make image-test`) | yes (smoke) |
