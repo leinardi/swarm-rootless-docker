@@ -15,7 +15,9 @@ reading the tags, GHCR or Docker Hub stops the run instead of being read as "not
    policy its tag records ([Recovery](#recovery)).
 2. **head:** releasable commits since the last tag. The version is `svu next` (see the commit
    rules in [AGENTS.md](../AGENTS.md)). A schedule takes it only when CI has already passed on
-   HEAD (it reads that once, and otherwise tries again the next day); a dispatch takes it, and
+   HEAD and HEAD passes `make rust-deny` with the day's advisories (CI on a push checks none);
+   it reads both once, and otherwise considers a base rebuild and tries HEAD again the next day.
+   A dispatch takes it, and
    the `ci-green` job then waits up to 30 minutes for CI that is still running on the commit (one
    dispatched right after a merge always finds it so), and fails when CI fails or has not finished
    by then.
