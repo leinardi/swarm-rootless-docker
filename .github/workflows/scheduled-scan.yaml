@@ -212,7 +212,8 @@ jobs:
       - name: Set up cargo-deny
         uses: leinardi/gh-composite-actions/setup-cargo-deny@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
 
-      # cargo-deny over main's dependencies, as the release's audit job and ci.yaml's rust job run
-      # it: a new advisory against a crate nobody touched shows up here.
+      # cargo-deny over main's dependencies, as the release's audit job and ci.yaml's audit job (on
+      # a pull request that changes a dependency input) run it: a new advisory against a crate
+      # nobody touched shows up here.
       - name: Check the Rust dependencies with cargo-deny
         run: make rust-deny

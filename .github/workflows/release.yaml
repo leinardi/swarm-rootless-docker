@@ -216,7 +216,8 @@ jobs:
 
   # The release-time test, lint and integration suites are replaced by this gate: CI (ci.yaml) must
   # have passed on the planned commit, on its push to main. Its ci-result needs the rust job (fmt,
-  # clippy, the tests, the docs, cargo-deny), the release-scripts job and the image job, which
+  # clippy, the tests, the docs, cargo-deny's licences, bans and sources; a push skips CI's
+  # advisories, which the audit job below checks), the workflow-scripts job and the image job, which
   # builds every variant from the release's make target and runs the full image suite and the
   # integration tests on it. A dispatch right after a merge finds CI still running on the merge
   # commit: this waits for it, up to 30 minutes. For a base rebuild or a recovery the commit is an

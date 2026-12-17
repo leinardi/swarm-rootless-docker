@@ -101,10 +101,13 @@ The security boundary of the whole project. Any widening is **critical**.
   script injection, **critical**.
 - A job gated on `github.event_name == 'pull_request'` must not be a required check that other
   events need to report.
-- `ci-result` is the one required check. A gating job missing from its `needs` gates nothing; a
-  result other than `success` may pass it only for `conventional-commits`, skipped off pull
-  requests. `pre-commit-all` installs every tool its hooks need, and its `SKIP` lists only hooks a
-  dedicated job runs.
+- `ci-result` is the one required check, and runs `if: always()`. A gating job missing from its
+  `needs` gates nothing; a result other than `success` may pass it only for
+  `conventional-commits`, skipped off pull requests, and for a path-gated job (`audit`) skipped on
+  the `changes` job's explicit lowercase `false`. A skip decided anywhere but
+  `.github/scripts/ci-changes.sh`, a skip `ci-result.sh` accepts without that `false`, or an
+  input of `make rust-deny` missing from that script's list is a finding. `pre-commit-all`
+  installs every tool its hooks need, and its `SKIP` lists only hooks a dedicated job runs.
 - A release or other writing workflow refuses to run from anything but the default branch.
 - Reason through every trigger a changed workflow has: pull request, push, dispatch, schedule.
 

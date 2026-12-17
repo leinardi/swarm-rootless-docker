@@ -53,9 +53,14 @@ as well. Turn it on only on a throwaway node: never on a machine that is part of
 
 - `pre-commit-all`: every hook on every file;
 - `conventional-commits` (pull requests);
-- `release-scripts`: the release plan's tests;
+- `changes`: which path-gated jobs the run needs (`.github/scripts/ci-changes.sh`);
+- `workflow-scripts`: the tests of the workflows' scripts (the release plan, `ci-changes.sh` and
+  `ci-result.sh`);
 - `rust`: format, clippy, the unit and meta tests (with `SWARM_ROOTLESS_DOCKER_REQUIRE_TOOLS=1`, so
-  a missing tool fails a test instead of skipping it), cargo-deny;
+  a missing tool fails a test instead of skipping it), cargo-deny's licences, bans and sources,
+  offline;
+- `audit`: `make rust-deny`, advisories included, on a pull request that changes one of its
+  inputs (a push skips it: the release's own `audit` checks the commit it releases);
 - `image`: the release's packaging path, for every variant the release ships: checks the
   Dockerfile's pins, builds the launcher with the release's make target and the image from it
   (`make image-build-prebuilt`, which replaces the Dockerfile's `dhi.io` build stage, so no secret

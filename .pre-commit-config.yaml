@@ -113,8 +113,10 @@ repos:
         files: '(\.rs$|(^|/)Cargo\.(toml|lock)$|^rust-toolchain\.toml$)'
       # Dependency-change check, and nothing more: it fires when the dependency graph changes,
       # needs the network for the advisory database, and catches a bad upgrade at the moment it is
-      # made. It does not catch an advisory published later against a crate nobody touched since;
-      # the rust CI job and the scheduled scan run the same check on every pull request and weekly.
+      # made. It does not catch an advisory published later against a crate nobody touched since:
+      # the scheduled scan runs the same check weekly, and the release's audit job on the commit it
+      # releases. CI's audit job runs it on a pull request that changes a dependency input, and its
+      # rust job checks licences, bans and sources (offline) on every run.
       - id: cargo-deny
         name: cargo deny
         entry: cargo deny --workspace check

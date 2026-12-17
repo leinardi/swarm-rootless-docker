@@ -113,7 +113,8 @@ stands for them. That holds because CI's `image` job builds what the release shi
 | --- | --- | --- |
 | Dockerfile pins (`check-pinned-bases`) | yes | yes, on the commit it builds |
 | fmt, clippy, unit and meta tests, docs | yes | no (`ci-green`) |
-| cargo-deny | yes | yes (`audit`, the day's advisories) |
+| cargo-deny licences, bans, sources | yes (`rust`, offline) | yes (`audit`) |
+| cargo-deny advisories | only on a pull request that changes an input of `make rust-deny` (`audit`) | yes (`audit`, the day's advisories) |
 | Launcher from `make image-binary` | yes | yes |
 | Image from that binary (the build context) | yes, on the base tag | yes, on the plan's base digest |
 | Image's launcher is that binary (sha256) | yes (`make image-test`) | yes (smoke) |

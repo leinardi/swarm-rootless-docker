@@ -31,7 +31,8 @@ MK_LOCAL_AUDIT_DEPS_INCLUDED := 1
 # cargo-deny is not reachability-aware: any advisory against a crate in the graph counts, the
 # dev-dependencies included, which is why deny.toml's ignores each carry a reason. It needs the
 # network to fetch the advisory database, so this is the target run deliberately whenever
-# Cargo.toml or Cargo.lock change (the pre-commit hook and CI run it too).
+# Cargo.toml or Cargo.lock change. The pre-commit hook runs cargo-deny then too, and CI's audit job
+# runs make rust-deny, advisories included, on a pull request that changes one of its inputs.
 
 .PHONY: audit-deps
 audit-deps: ## Check every Rust dependency against the RustSec advisories (cargo-deny; network required)
