@@ -32,3 +32,5 @@ creates user namespaces, which exposes more of the kernel to its containers than
 container does; a kernel exploit from there lands as the daemon's unprivileged host user, and is a
 kernel issue rather than a bug here. The launcher itself holds the host socket and is therefore
 host-root equivalent: protect its Swarm service definition like any other host-root access.
+
+<!-- Throwaway change for a CI check. -->
