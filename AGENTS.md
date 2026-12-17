@@ -74,8 +74,7 @@ no secret, and a pull request that changes only documentation skips it (`changes
 bash .github/scripts/release-plan.test.sh    # the release plan, against scratch repositories
 ```
 
-Releases are cut by `release.yaml`: daily on a schedule (paused until a dry run of the new `build`
-job has passed: [`docs/release.md`](docs/release.md)), or dispatched on `main` (with an
+Releases are cut by `release.yaml`: daily on a schedule, or dispatched on `main` (with an
 explicit version for the first one, and a dry run first). `release-plan.sh` decides what a run
 releases: HEAD as a new version, the latest release's own commit as a patch when upstream's base
 has a new digest, the finishing of a release that failed part-way, or nothing. Whatever it picks,
