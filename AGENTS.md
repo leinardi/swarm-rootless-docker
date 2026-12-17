@@ -74,14 +74,17 @@ no secret, and a pull request that changes only documentation skips it (`changes
 bash .github/scripts/release-plan.test.sh    # the release plan, against scratch repositories
 ```
 
-Releases are cut by `release.yaml`: daily on a schedule, or dispatched on `main` (with an
+Releases are cut by `release.yaml`: daily on a schedule (paused until a dry run of the new `build`
+job has passed: [`docs/release.md`](docs/release.md)), or dispatched on `main` (with an
 explicit version for the first one, and a dry run first). `release-plan.sh` decides what a run
 releases: HEAD as a new version, the latest release's own commit as a patch when upstream's base
 has a new digest, the finishing of a release that failed part-way, or nothing. Whatever it picks,
 `ci-result` must be green on that exact commit (gh-composite-actions' `require-ci-green`), and
 the release runs a smoke test and the Trivy gate rather than the suites CI ran, except in base
 mode and for a base digest no release was built on, where it runs the whole image suite
-([`docs/release.md`](docs/release.md)).
+([`docs/release.md`](docs/release.md)). Its `build` job compiles the launcher with
+`contents: read` and no secret; the jobs that can write take it by sha256 and run no cargo, zig or
+make (`meta/tests/release.rs`).
 
 ## Layout
 
@@ -107,7 +110,8 @@ A Cargo workspace: the root package `swarm-rootless-docker` (the binary) and `me
 - `meta/` — the repository meta-tests, `publish = false`: `meta/tests/toolchain.rs` (the Rust line
   and the exact Rust release, ShellCheck one value, Trivy never pinned, no vacuous flags),
   `dockerfiles.rs` (the image's stages and runtime rules), `release.rs` (no Docker major outside the
-  Dockerfile, the image workflows agree on the variants, every variant scanned), and
+  Dockerfile, the image workflows agree on the variants, every variant scanned, no build in a
+  release job that can write), and
   `workspace_lints.rs` (every member opts into the workspace lints), `ci_gates.rs` (which CI jobs
   a change may skip: the rules in `.github/ci-changes.rules`, and the workflow wiring that applies
   them; `ci-result` needs every job but the reviewdog ones),
@@ -117,19 +121,19 @@ A Cargo workspace: the root package `swarm-rootless-docker` (the binary) and `me
   rust-common's `repo-meta` checks with this repository's parameters, beside the rules that are
   its own.
   `meta/src/lib.rs` holds what they share: `repo()`, the repository under test.
-- `.github/workflows/` — `ci.yaml` (the gates and `ci-result`), `release.yaml` (plan, build,
-  test and scan each variant, tag, publish to GHCR with provenance and a cosign signature, move the
-  floating tags), `scheduled-scan.yaml` (weekly: the images behind the floating tags, a pull
-  request refreshing the `.trivyignore.yaml` entries that expire within ten days, and cargo-deny)
-  and `pre-commit-warmup.yaml` (refreshes the pre-commit cache on `main`). `.github/scripts/`
-  holds the release's own script and its tests, `release-plan.sh` (what to release), and
-  `.github/ci-changes.rules` what each changed path needs in CI. The
-  shared steps come from `leinardi/gh-composite-actions`, pinned by SHA: `ci-changes` (which
-  path-gated jobs a CI run needs), `ci-result` (the required check's verdict), `require-ci-green`,
-  `require-job-success`, `check-pinned-bases`, `trivy-gate` (the Trivy gate, with the base diff in
-  base mode), `trivyignore-refresh` (the expiring entries' pull request, through a GitHub App
-  token: `vars.TRIVYIGNORE_APP_CLIENT_ID`, `secrets.TRIVYIGNORE_APP_PRIVATE_KEY`),
-  `toolchain-record`/`toolchain-recover`, `setup-svu`,
+- `.github/workflows/` — `ci.yaml` (the gates and `ci-result`), `release.yaml` (plan, compile the
+  launcher in an unprivileged job, build, test and scan each variant, tag, publish to GHCR with
+  provenance and a cosign signature, move the floating tags), `scheduled-scan.yaml` (weekly: the
+  images behind the floating tags, a pull request refreshing the `.trivyignore.yaml` entries that
+  expire within ten days, and cargo-deny) and `pre-commit-warmup.yaml` (refreshes the pre-commit
+  cache on `main`). `.github/scripts/` holds the release's own script and its tests,
+  `release-plan.sh` (what to release), and `.github/ci-changes.rules` what each changed path needs
+  in CI. The shared steps come from `leinardi/gh-composite-actions`, pinned by SHA: `ci-changes`
+  (which path-gated jobs a CI run needs), `ci-result` (the required check's verdict),
+  `require-ci-green`, `require-job-success`, `check-pinned-bases`, `trivy-gate` (the Trivy gate,
+  with the base diff in base mode), `trivyignore-refresh` (the expiring entries' pull request,
+  through a GitHub App token: `vars.TRIVYIGNORE_APP_CLIENT_ID`,
+  `secrets.TRIVYIGNORE_APP_PRIVATE_KEY`), `toolchain-record`/`toolchain-recover`, `setup-svu`,
   `setup-cargo-deny` and `setup-shellcheck` (the pinned ShellCheck droast's required bridge runs).
   `.trivyignore.yaml` lists the scans' accepted findings.
 - `droast.toml` — the Dockerfile Roast policy (the seven required OCI labels, strict labels, a
@@ -265,9 +269,10 @@ declares `[lints] workspace = true`, and every lint and test command runs worksp
     skips exactly `audit` (the release runs its own) and `conventional-commits`; it never skips
     `image`.
 - **The Rust caches** have one writer each, on `main` only: `ci` (the `rust` job; `pre-commit-all`
-  restores it) and `ci-static` (the `image` job). Never a `key` beside `shared-key`, which
-  rust-cache ignores. CI and the pre-commit warm-up name one exact Python release, since it is part
-  of the pre-commit cache's key.
+  restores it), `ci-static` (the `image` job) and the release's own (`prefix-key: release`, its
+  `build` job). A release job that can write restores no Actions cache. Never a `key` beside
+  `shared-key`, which rust-cache ignores. CI and the pre-commit warm-up name one exact Python
+  release, since it is part of the pre-commit cache's key.
 - **Version strings:** `src/version.rs` reads `SWARM_ROOTLESS_DOCKER_VERSION`,
   `SWARM_ROOTLESS_DOCKER_COMMIT` and `SWARM_ROOTLESS_DOCKER_DATE` at compile time (service-kit's
   `buildinfo!`), falling back to `dev`, `none` and `unknown`; an empty variable stamps the empty

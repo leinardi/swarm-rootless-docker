@@ -4,6 +4,11 @@
 and on a **dispatch** from `main`, with no human in the loop: the `release` environment allows
 deployments from `main` only (set in the account's IaC) and has no reviewers.
 
+**The daily schedule is paused.** The launcher's build moved into a job of its own, which only a
+dispatch on `main` can rehearse. The schedule comes back, by reverting the commit that removed it,
+once a dry run has passed on `main`. Until then nothing releases without a dispatch: no base rebuild
+(only a schedule plans one), and a release that failed part-way waits for one too.
+
 ## What a run releases
 
 `.github/scripts/release-plan.sh` decides, in this order, and every lookup fails closed: an error
@@ -52,13 +57,9 @@ does before the tag exists:
    `docker` for v0.3.0 and earlier, which write `FROM docker:<major>-dind-rootless`; the plan reads
    both spellings, resolves the canonical reference, and names the build context after the
    commit's own `FROM`.
-2. Build the launcher once, with CI's make target (`make image-binary`) and the commit's pinned
-   toolchain, which the new tag's annotation records (a recovery switches back to the toolchain
-   its tag records, and fails closed when it cannot). The musl target is added to whichever
-   toolchain is active, in every mode: v0.3.0's `rust-toolchain.toml` lists no musl target, so a
-   base rebuild of it would otherwise fail on a clean runner. A commit from before
-   `make image-binary` builds the same binary with the cargo command its `image-build-prebuilt`
-   ran.
+2. Take the launcher from the `build` job ([The build job](#the-build-job)), checked against the
+   sha256 that job recorded. The release job sets up the same toolchain only to record it in the new
+   tag's annotation.
 3. Build each image from that binary, into a job-local registry, from the planned commit, with
    the base pinned: one buildx build context replaces the Dockerfile's build stage with the
    binary, so `dhi.io` is never contacted, and another replaces its
@@ -67,18 +68,19 @@ does before the tag exists:
    `org.opencontainers.image.base.digest`. The labels are checked, the layers must start with the
    base's, and the build's provenance must name exactly that base digest and the pinned frontend:
    the release notes record the base digest it read there.
-4. Smoke-test that exact digest: the image's launcher is the binary built above, byte for byte,
+4. Smoke-test that exact digest: the image's launcher is the `build` job's, byte for byte,
    and `--version` prints this release's version, commit and date.
 5. Run the whole image suite (the image checks, and the integration tests, Swarm included, for the
    variant they are written for) only when the plan says so: in base mode, and for a base digest
-   the previous release was not built on (see below).
+   the previous release was not built on (see below). The `build` job compiled the tests.
 6. Scan it with `trivy-gate` (the latest Trivy, never pinned): a fixable HIGH or CRITICAL finding
    fails the run, the base's own included, and `.trivyignore.yaml` holds the only exceptions, each
    scoped to its paths, with a statement and an expiry. In base mode alone the gate compares the
    image with its base digest and fails only on what the image adds, reporting upstream's own as
    warnings (see below).
 7. Wait for the `audit` job (cargo-deny over the commit's dependencies, run alongside the build)
-   to have passed in this run attempt.
+   to have passed in this run attempt. Then read the remote's tags and the version's images once
+   more: a higher release, or an image that holds the version, stops the run with nothing pushed.
 8. Push the tag (immutable) with the release App's token ([The tag push](#the-tag-push)), copy
    the tested index to GHCR by digest, untagged, and check that GHCR serves that digest.
 9. Attest its provenance, sign it with cosign (keyless, the workflow's identity on `main`), and
@@ -87,7 +89,38 @@ does before the tag exists:
     its Docker major, and publish the release, marked latest when it is the highest overall.
 
 Every job that holds a write permission or an OIDC identity (`release`, `publish`, `finalize`)
-runs in the `release` environment.
+runs in the `release` environment, and none of them compiles anything.
+
+### The build job
+
+A build runs the dependencies' build scripts and procedural macros, code this repository does not
+review. The launcher is therefore compiled in a job of its own, `build`, that can only read the
+contents: no write permission, no OIDC token, no secret, no registry login and not the `release`
+environment. `meta/tests/release.rs` holds it to that, and refuses a build step (cargo, zig, make,
+an image build that does not take the built launcher) in a job that can write.
+
+- It builds the planned commit with CI's make target (`make image-binary`) and the commit's pinned
+  toolchain (a recovery switches back to the toolchain its tag records, and fails closed when it
+  cannot). The musl target is added to whichever toolchain is active, in every mode: v0.3.0's
+  `rust-toolchain.toml` lists no musl target, so a base rebuild of it would otherwise fail on a
+  clean runner. A commit from before `make image-binary` builds the same binary with the cargo
+  command its `image-build-prebuilt` ran.
+- When the plan asks for the whole image suite, it also compiles the integration tests. The release
+  job runs them, and `scripts/image-test.sh`, with the commands of `make integration-test` and
+  `make image-test`, but with no make and no cargo. Both jobs name the same fixed Ubuntu release,
+  because the compiled tests link the runner's glibc: move the two together.
+- It hands both over as the workflow artifact `launcher-<version>-<attempt>`, and their sha256s as a
+  job output. The release job takes them only from a build that succeeded, by the attempt that ran
+  it, and never falls back to an earlier attempt's artifact.
+
+The separation covers what a build runs, not what it produces: the smoke test and the whole suite
+still run the launcher, and the suite the compiled tests, on the release job's runner.
+
+**Caches.** The `build` job keeps the release's own Rust cache (`prefix-key: release`), which no
+pull request can write. The jobs that can write restore no Actions cache: any job on `main` can fill
+one, the `build` job with its third-party code included, so `setup-buildx-action` runs with
+`cache-binary: false` (and `setup-qemu-action`, should one ever be needed, with
+`cache-image: false`).
 
 ### The tag push
 
@@ -103,7 +136,7 @@ repository and to Contents and Workflows write, and uses it for that one `git pu
 The App is installed on this repository only, with the repository permissions Contents
 (read and write) and Workflows (read and write), and nothing else. The `release` environment holds
 its client ID as the variable `RELEASE_APP_CLIENT_ID` and a private key as the secret
-`RELEASE_APP_PRIVATE_KEY`. Every run but a dry run checks both before it builds anything, and
+`RELEASE_APP_PRIVATE_KEY`. Every run but a dry run checks both before it builds an image, and
 stops if either is missing, a recovery whose tag already exists included; a dry run needs neither.
 
 ## What CI proves
@@ -119,7 +152,7 @@ changes more than documentation; a docs-only pull request skips it (`.github/ci-
 | fmt, clippy, unit and meta tests, docs | yes | no (`ci-green`) |
 | cargo-deny licences, bans, sources | yes (`rust`, offline) | yes (`audit`) |
 | cargo-deny advisories | only on a pull request that changes an input of `make rust-deny`, or a path the rules do not know (`audit`) | yes (`audit`, the day's advisories) |
-| Launcher from `make image-binary` | yes | yes |
+| Launcher from `make image-binary` | yes | yes (`build`) |
 | Image from that binary (the build context) | yes, on the base tag | yes, on the plan's base digest |
 | Image's launcher is that binary (sha256) | yes (`make image-test`) | yes (smoke) |
 | `--version` stamps | yes | yes (smoke) |
@@ -159,6 +192,11 @@ workflow's provenance for `main`, was built from the tagged commit and on the re
 signed by this workflow; it rebuilds a variant that is missing, and stops for a human on anything
 else (an image this workflow did not produce holding a version tag). An untagged digest a failed run
 left on GHCR is inert.
+
+The `build` job runs before that decision, so it builds the launcher in every run, and the release
+job takes it only for a variant that is missing: a published one always wins. A recovery that
+rebuilds nothing therefore finishes even when the `build` job failed or timed out. One that needs
+the launcher stops instead, before anything is published.
 
 **The tag records how its release was built and scanned.** Next to the toolchain, a new tag's
 annotation carries two lines, written and read by the same script (`release-plan.sh record`, and

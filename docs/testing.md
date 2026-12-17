@@ -71,8 +71,9 @@ as well. Turn it on only on a throwaway node: never on a machine that is part of
   `SRD_IT_SWARM=1`.
 
 The release relies on that run, on the commit it releases, and smoke-tests and scans the exact
-digest it publishes; it runs the image checks and the integration tests again only in base mode
-and for a base digest no release was built on ([release.md](release.md#what-ci-proves)).
+digest it publishes; it runs the image checks and the integration tests again (compiled by its
+`build` job) only in base mode and for a base digest no release was built on
+([release.md](release.md#what-ci-proves)).
 
 ## What only the node can check
 

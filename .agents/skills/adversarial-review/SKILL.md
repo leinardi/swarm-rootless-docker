@@ -87,6 +87,21 @@ The security boundary of the whole project. Any widening is **critical**.
   scan itself. A recovery restores the base digest and the scan policy its tag's annotation records
   (`Base:`, `Scan baseline:`); a tag without them means no baseline. The image's launcher is the
   binary `make image-binary` built, byte for byte, in CI and in the release.
+- The release compiles the launcher, and the integration tests of a full suite, only in the `build`
+  job: `contents: read`, no `release` environment, secret or registry login, and a cache only that
+  job writes. The jobs that can write compile nothing (no cargo, zig, npm or make, no image build
+  without the built launcher as its `build` context) and restore no Actions cache
+  (`cache-binary: false` on `setup-buildx-action`, `cache-image: false` on `setup-qemu-action`).
+  Anything that gives the first access, or the others a build, is **critical**
+  (`meta/tests/release.rs`).
+- The `release` job takes the launcher only from a `build` that succeeded, by the attempt that ran
+  it and the sha256 it recorded, and only for a variant that is not published. Its condition names
+  no result of `build`, so a recovery that rebuilds nothing survives a failed one; it and every job
+  after it write out their conditions, since the implicit `success()` is false after that failure.
+- The wait for `audit` comes before the last look at the remote's tags and the version's images, and
+  all of them before the first step that publishes. The wait has no condition; the two looks are
+  skipped only on a recovery whose tag exists, outside a dry run. A move, a narrower condition or a
+  `continue-on-error` on any of them is a finding.
 - Tags are immutable; a floating `<major>-uid<UID>` tag only moves to the highest release of
   that Docker major. Nothing is tagged before the image is tested and scanned.
 
