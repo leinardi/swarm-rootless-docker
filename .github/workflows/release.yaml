@@ -43,10 +43,10 @@ on:
         description: "Dry run: build, test and scan, stop before the tag is pushed"
         type: boolean
         default: false
-  schedule:
-    # Daily, 04:41 UTC: off the hour, when scheduled runs pile up. A base rebuild ships upstream's
-    # fixes within a day of upstream publishing them.
-    - cron: "41 4 * * *"
+  # The daily schedule is paused: the launcher now builds in a job of its own, which only a dispatch
+  # on main can rehearse, and a scheduled run would publish from it unattended. It comes back, by
+  # reverting the commit that removed it, once a dry run has passed on main (docs/release.md). The
+  # steps below that run on a schedule only stay for that.
 
 # One release at a time, and never cancelled. Two runs in flight together would each check "higher
 # than every released version" against the same tags, and a run that has started is never killed

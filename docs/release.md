@@ -4,6 +4,11 @@
 and on a **dispatch** from `main`, with no human in the loop: the `release` environment allows
 deployments from `main` only (set in the account's IaC) and has no reviewers.
 
+**The daily schedule is paused.** The launcher's build moved into a job of its own, which only a
+dispatch on `main` can rehearse. The schedule comes back, by reverting the commit that removed it,
+once a dry run has passed on `main`. Until then nothing releases without a dispatch: no base rebuild
+(only a schedule plans one), and a release that failed part-way waits for one too.
+
 ## What a run releases
 
 `.github/scripts/release-plan.sh` decides, in this order, and every lookup fails closed: an error
