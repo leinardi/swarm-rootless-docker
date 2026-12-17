@@ -24,8 +24,9 @@ Read [AGENTS.md](AGENTS.md) for the layout, the coding rules and the validation 
 must pass.
 
 In CI, a pull request that changes only documentation (`docs/`, Markdown files, `.agents/`, the
-licence and a few tool configs: `.github/scripts/ci-changes.sh` has the list) skips the image
-build and the integration tests; every other check still runs.
+licence and a few tool configs: the `none` rules of `.github/ci-changes.rules`) skips the image
+build and the integration tests, and the advisory audit, which only a dependency change needs;
+every other check still runs.
 
 ## Commit messages
 

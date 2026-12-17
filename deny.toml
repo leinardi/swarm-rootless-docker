@@ -6,10 +6,12 @@
 all-features = true
 
 [advisories]
-# Every vulnerability and unsound advisory fails; "unmaintained" fails for direct and transitive
-# crates alike unless listed below with a reason.
+# Every vulnerability fails; "unsound" and "unmaintained" advisories fail for direct and transitive
+# crates alike (cargo-deny's default for "unsound" reads only the workspace's direct dependencies)
+# unless listed below with a reason.
 version = 2
 unmaintained = "all"
+unsound = "all"
 yanked = "deny"
 # No ignores: add one only with a reason, by advisory ID.
 ignore = []

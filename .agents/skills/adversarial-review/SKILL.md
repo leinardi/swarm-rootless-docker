@@ -105,9 +105,10 @@ The security boundary of the whole project. Any widening is **critical**.
   `needs` gates nothing; a result other than `success` may pass it only for
   `conventional-commits`, skipped off pull requests, and for a path-gated job (`audit`, and
   `image` on a pull request) skipped on the `changes` job's explicit lowercase `false`. Each of
-  these is a finding: a skip decided anywhere but `.github/scripts/ci-changes.sh`; a skip
-  `ci-result.sh` accepts without that `false`; an input of `make rust-deny` missing from that
-  script's list; a path on its docs list that the image checks or the integration tests read.
+  these is a finding: a skip decided anywhere but by gh-composite-actions' `ci-changes` with
+  `.github/ci-changes.rules`; a skip `ci-result` accepts without that `false`; an input of
+  `make rust-deny` without a `deps` rule; a path under a `none` rule that the image checks or the
+  integration tests read.
   `pre-commit-all` installs every tool its hooks need, and its `SKIP` lists only hooks a dedicated
   job runs.
 - A release or other writing workflow refuses to run from anything but the default branch.

@@ -59,21 +59,19 @@ make image-build-test       # image-build, then image-test (ordered, safe under 
 make integration-test       # tests/integration.rs on this Docker; needs the AppArmor sysctl at 0
 ```
 
-In CI, `ci-result` is the one required check, and the one the release gates on: it needs
-`changes`, `pre-commit-all`, `conventional-commits`, `workflow-scripts`, `rust`, `audit` and
-`image` (`ci.yaml`; `meta/tests/ci_gates.rs` holds it to every job but the reviewdog ones, which
-only annotate pull requests). `rust` runs cargo-deny's licences, bans and sources offline
-(`make rust-deny-offline`); `audit` runs the full `make rust-deny`, advisories included, only on
-a pull request that changes an input of it (`changes`). `image` tests the release's packaging
-path for every variant: `make image-build-prebuilt`, `make image-test` with `IMAGE_TEST_BINARY`
-(the image's launcher must be that binary), and the integration tests; it needs no secret, and a
-pull request that changes only documentation skips it (`changes`).
-`workflow-scripts` runs the workflows' script tests:
+In CI, `ci-result` is the one required check, and the one the release gates on: it needs `changes`,
+`pre-commit-all`, `conventional-commits`, `workflow-scripts`, `rust`, `audit` and `image`
+(`ci.yaml`; `meta/tests/ci_gates.rs` holds it to every job but the reviewdog ones, which only
+annotate pull requests). `rust` runs cargo-deny's licences, bans and sources offline
+(`make rust-deny-offline`); `audit` runs the full `make rust-deny`, advisories included, only on a
+pull request that changes an input of it or a path the rules do not know (`changes`). `image` tests
+the release's packaging path for every variant: `make image-build-prebuilt`, `make image-test` with
+`IMAGE_TEST_BINARY` (the image's launcher must be that binary), and the integration tests; it needs
+no secret, and a pull request that changes only documentation skips it (`changes`).
+`workflow-scripts` runs the release script's tests:
 
 ```bash
 bash .github/scripts/release-plan.test.sh    # the release plan, against scratch repositories
-bash .github/scripts/ci-changes.test.sh      # the path-gated jobs' decision, on scratch merges
-bash .github/scripts/ci-result.test.sh       # ci-result's rules
 ```
 
 Releases are cut by `release.yaml`: daily on a schedule, or dispatched on `main` (with an
@@ -110,8 +108,9 @@ A Cargo workspace: the root package `swarm-rootless-docker` (the binary) and `me
   and the exact Rust release, ShellCheck one value, Trivy never pinned, no vacuous flags),
   `dockerfiles.rs` (the image's stages and runtime rules), `release.rs` (no Docker major outside the
   Dockerfile, the image workflows agree on the variants, every variant scanned), and
-  `workspace_lints.rs` (every member opts into the workspace lints), `ci_gates.rs` (`ci-result`
-  needs every job but the reviewdog ones and runs `always()`; the path-gated skips' wiring),
+  `workspace_lints.rs` (every member opts into the workspace lints), `ci_gates.rs` (which CI jobs
+  a change may skip: the rules in `.github/ci-changes.rules`, and the workflow wiring that applies
+  them; `ci-result` needs every job but the reviewdog ones),
   `rust_common_pins.rs` (the rust-common pins are `vX.Y.Z` tags with the matching `version`, one
   tag throughout) and `rust_common_boundary.rs` (one package per crate at rust-common's boundary,
   taken through its re-export). Most run
@@ -123,10 +122,10 @@ A Cargo workspace: the root package `swarm-rootless-docker` (the binary) and `me
   floating tags), `scheduled-scan.yaml` (weekly: the images behind the floating tags, a pull
   request refreshing the `.trivyignore.yaml` entries that expire within ten days, and cargo-deny)
   and `pre-commit-warmup.yaml` (refreshes the pre-commit cache on `main`). `.github/scripts/`
-  holds the workflows' own scripts and their tests: `release-plan.sh` (what to release),
-  `ci-changes.sh` (which path-gated jobs a CI run needs) and `ci-result.sh` (`ci-result`'s rules).
-  The
-  shared steps come from `leinardi/gh-composite-actions`, pinned by SHA: `require-ci-green`,
+  holds the release's own script and its tests, `release-plan.sh` (what to release), and
+  `.github/ci-changes.rules` what each changed path needs in CI. The
+  shared steps come from `leinardi/gh-composite-actions`, pinned by SHA: `ci-changes` (which
+  path-gated jobs a CI run needs), `ci-result` (the required check's verdict), `require-ci-green`,
   `require-job-success`, `check-pinned-bases`, `trivy-gate` (the Trivy gate, with the base diff in
   base mode), `trivyignore-refresh` (the expiring entries' pull request, through a GitHub App
   token: `vars.TRIVYIGNORE_APP_CLIENT_ID`, `secrets.TRIVYIGNORE_APP_PRIVATE_KEY`),
@@ -157,7 +156,7 @@ release tag (`tag`, with `version` the tag's `<major>.<minor>`) in the root `Car
 `[workspace.dependencies]`.
 Each member opts in with `<name>.workspace = true`.
 
-The current pin is `v4.0.0`. <!-- rust-pin-current -->
+The current pin is `v4.1.0`. <!-- rust-pin-current -->
 
 - **A behaviour difference is a parameter of the shared crate**, passed from here, never a fork of
   its code into this repository. A fix to shared code lands in rust-common first, then reaches here
@@ -209,8 +208,9 @@ Run before considering an edit done. `make check` applies to every row.
 | `deployments/docker/Dockerfile`, `scripts/image-test.sh` | `make image-build-test`, `cargo test --locked -p meta --test dockerfiles --test release`; a new Docker major also updates the README and the Compose example (the release meta test names them) |
 | `tests/integration/**`, the launcher's behaviour | `make integration-test` (the AppArmor sysctl at 0 for the run, then back to 1; `docs/testing.md`) |
 | `deployments/docker/docker-compose.yaml` | `make check` (dclint); `docker stack config -c deployments/docker/docker-compose.yaml` with `DOCKER_GID` set; keep the README's deployment section in step |
-| `.github/workflows/**`, `.github/actions/**`, `.github/dependabot.yml` | `pre-commit run actionlint --all-files`, `cargo test --locked -p meta --test toolchain --test release --test ci_gates`; reason through each trigger the workflow has (pull request, push, dispatch, schedule) and keep `ci-result`'s `needs` complete; for `release.yaml`, dispatch a dry run |
-| `.github/scripts/**` | `bash .github/scripts/<script>.test.sh` for each script changed, `cargo test --locked -p meta --test release --test ci_gates` |
+| `.github/workflows/**`, `.github/actions/**`, `.github/dependabot.yml` | `pre-commit run actionlint --all-files`, `cargo test --locked -p meta --test toolchain --test release --test ci_gates`; reason through each trigger the workflow has (pull request, push, dispatch, schedule) and keep `ci-result`'s `needs` and `jobs` complete; for `release.yaml`, dispatch a dry run |
+| `.github/scripts/**` | `bash .github/scripts/<script>.test.sh` for each script changed, `cargo test --locked -p meta --test release` |
+| `.github/ci-changes.rules` | `cargo test --locked -p meta --test ci_gates`; keep the skip rules in [Conventions](#conventions-worth-knowing) and `docs/release.md#what-ci-proves` true |
 | `.trivyignore.yaml` | every entry scoped to paths, with a statement and an `expired_at` about a month out (more than ten days, or the scheduled scan's `trivyignore-refresh` proposes it again); scan the image with the latest Trivy and this file, as trivy-gate does (`trivy image --ignore-unfixed --severity HIGH,CRITICAL --ignorefile .trivyignore.yaml`) |
 | `.pre-commit-config.yaml`, `Makefile`, `.mk/**` | `make check`, `cargo test --locked -p meta --test toolchain`, `make help`; a hook that needs a system tool also gets it in `ci.yaml`'s `pre-commit-all` |
 | `scripts/bootstrap-mk-common.sh`, the make-common `.mk` files | never by hand: port the change to make-common, then `make mk-common-update` and `make help` |
@@ -247,27 +247,27 @@ declares `[lints] workspace = true`, and every lint and test command runs worksp
 - **Fail closed.** An empty, unknown or malformed flag, label or probe result refuses; it never
   falls back to a wider daemon profile, and the launcher never touches a container it does not
   provably own.
-- **Only `changes` decides a path-based skip.** `.github/scripts/ci-changes.sh` (ci.yaml's
-  `changes` job, its only writer) reads the changed paths of the merge commit a pull request run
-  checked out.
-  - `image` is skipped only on a pull request whose every path is on the script's docs list. An
-    unlisted path, or a diff the script cannot establish, runs it. Nothing the image checks or the
-    integration tests read may join that list.
-  - `audit` runs only when a path is on the script's explicit list of `make rust-deny`'s inputs,
-    or when the diff cannot be established. An unlisted path skips it, so a new input of
-    `make rust-deny` must join the list.
-  - A missing output from a `changes` job that succeeded runs the gated job: its condition tests
-    `!= 'false'`.
-  - A malformed output never authorizes a skip, but it may fail the run instead of running the
-    job. The script refuses to write one and fails `changes`. A value such as `FALSE` would
-    match `'false'` in a job's `if` (expressions compare case-insensitively) and skip it, and
-    `ci-result` then fails the run.
-  - If `changes` fails, the jobs that need it are skipped, and `ci-result` (`if: always()`) fails
-    the run. `ci-result` accepts a skip only on an explicit lowercase `false`
-    (`.github/scripts/ci-result.sh`).
+- **Only `changes` decides a path-based skip.** gh-composite-actions' `ci-changes` (ci.yaml's
+  `changes` job) matches the changed paths of the merge commit a pull request run checked out with
+  the base commit's `.github/ci-changes.rules`.
+  - It fails closed: a path no rule matches, a diff it cannot establish, or a change of the rules
+    themselves runs every job, `audit` included. A new top-level file needs a rule
+    (`meta/tests/ci_gates.rs`).
+  - `image` is skipped only on a pull request whose every path has a `none` rule. Nothing the image
+    checks or the integration tests read may have one.
+  - `audit` is skipped when no changed path has a `deps` rule, so a new input of `make rust-deny`
+    needs one.
+  - `rust` is never skipped: it runs on a documentation pull request too.
+  - If `changes` fails or gives no output, the gated jobs run: their condition is `!cancelled()` and
+    `!= 'false'`. The run still fails, because `ci-result` (`if: always()`) needs `changes` to
+    succeed, and it accepts a skip only on an explicit lowercase `false`.
   - Off pull requests `conventional-commits` keeps its own exception. A normal push to `main`
     skips exactly `audit` (the release runs its own) and `conventional-commits`; it never skips
     `image`.
+- **The Rust caches** have one writer each, on `main` only: `ci` (the `rust` job; `pre-commit-all`
+  restores it) and `ci-static` (the `image` job). Never a `key` beside `shared-key`, which
+  rust-cache ignores. CI and the pre-commit warm-up name one exact Python release, since it is part
+  of the pre-commit cache's key.
 - **Version strings:** `src/version.rs` reads `SWARM_ROOTLESS_DOCKER_VERSION`,
   `SWARM_ROOTLESS_DOCKER_COMMIT` and `SWARM_ROOTLESS_DOCKER_DATE` at compile time (service-kit's
   `buildinfo!`), falling back to `dev`, `none` and `unknown`; an empty variable stamps the empty

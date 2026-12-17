@@ -1,8 +1,11 @@
 name: CI
 
 # The authoritative checks run on every pull request and every push to main; the reviewdog jobs only
-# annotate pull requests. ci-result is the one check the branch ruleset requires, and the one the
-# release gates on (require-ci-green), on the push of the exact commit it releases.
+# annotate pull requests. A pull request that changes only documentation skips the image job, and one
+# that changes no dependency input skips the advisory audit, as the changes job decides
+# (.github/ci-changes.rules); a push or a dispatch skips only the audit, which the release runs
+# itself. ci-result is the one check the branch ruleset requires, and the one the release gates on
+# (require-ci-green), on the push of the exact commit it releases.
 on:
   pull_request:
   push:
@@ -54,12 +57,12 @@ jobs:
           shared-key: ci
           save-if: false
 
-      # The id gives the resolved Python version, which is part of the cache key.
+      # An exact release, the one pre-commit-warmup.yaml names: the version is part of the cache key.
       - name: Set up Python
         id: python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: "3.x"
+          python-version: "3.15.3"
 
       - name: Install pre-commit
         run: pip install --no-cache-dir pre-commit==4.6.2
@@ -68,7 +71,7 @@ jobs:
       # the runner's. The version is the shellcheck-py rev's in .pre-commit-config.yaml
       # (meta/tests/toolchain.rs); the action's default sha256 is that release's.
       - name: Set up ShellCheck
-        uses: leinardi/gh-composite-actions/setup-shellcheck@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/setup-shellcheck@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
         with:
           version: v0.11.0
 
@@ -84,6 +87,11 @@ jobs:
       - name: Run every pre-commit hook on every file
         env:
           SKIP: cargo-test,cargo-deny
+          # pre-commit installs the lychee hook with cargo-binstall when the cache lacks it, which
+          # asks GitHub's API for the release. Unauthenticated, a shared runner's address hits the
+          # rate limit (403) and binstall falls back to a source build pre-commit cannot use. The
+          # job's token is read-only (the workflow's permissions).
+          GITHUB_TOKEN: ${{ github.token }}
         run: pre-commit run --all-files --show-diff-on-failure
 
       # pre-commit fails a hook that modifies a tracked file, which covers the auto-fixing hooks
@@ -118,6 +126,7 @@ jobs:
         with:
           from-ref: ${{ github.event.pull_request.base.sha }}
           to-ref: ${{ github.event.pull_request.head.sha }}
+          python-version: "3.15.3"
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
   pre-commit-hooks:
@@ -138,7 +147,7 @@ jobs:
 
       # droast's ShellCheck bridge runs the shellcheck on PATH: the pinned one, not the runner's.
       - name: Set up ShellCheck
-        uses: leinardi/gh-composite-actions/setup-shellcheck@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/setup-shellcheck@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
         with:
           version: v0.11.0
 
@@ -147,6 +156,7 @@ jobs:
         with:
           from-ref: ${{ github.event.pull_request.base.sha }}
           to-ref: ${{ github.event.pull_request.head.sha }}
+          python-version: "3.15.3"
           github-token: ${{ secrets.GITHUB_TOKEN }}
           hooks: |
             check-merge-conflict
@@ -180,6 +190,7 @@ jobs:
         with:
           from-ref: ${{ github.event.pull_request.base.sha }}
           to-ref: ${{ github.event.pull_request.head.sha }}
+          python-version: "3.15.3"
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
   shellcheck:
@@ -203,6 +214,7 @@ jobs:
         with:
           from-ref: ${{ github.event.pull_request.base.sha }}
           to-ref: ${{ github.event.pull_request.head.sha }}
+          python-version: "3.15.3"
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
   yamllint:
@@ -226,6 +238,7 @@ jobs:
         with:
           from-ref: ${{ github.event.pull_request.base.sha }}
           to-ref: ${{ github.event.pull_request.head.sha }}
+          python-version: "3.15.3"
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
   conventional-commits:
@@ -251,12 +264,13 @@ jobs:
         with:
           from-ref: ${{ github.event.pull_request.base.sha }}
           to-ref: ${{ github.event.pull_request.head.sha }}
+          python-version: "3.15.3"
 
-  # Decides which path-gated jobs this run needs, from the paths the checked-out commit changes
-  # (.github/scripts/ci-changes.sh, the only writer of these outputs): code (false when only docs
-  # changed, so a pull request skips the image job), and deps (an input of make rust-deny changed,
-  # so the audit job runs). A pull_request run checks out the merge commit,
-  # whose first parent is the base, so two commits are fetched; any other event needs no diff.
+  # Decides which jobs the change can affect: code (false when only documentation changed, so a pull
+  # request skips the image job) and deps (false when no input of make rust-deny changed, so the
+  # audit job is skipped). It reads the merge commit this run checked out and the rules of its first
+  # parent, the base, so it needs both parents (fetch-depth: 2). Anything it cannot establish runs
+  # every job.
   changes:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -271,13 +285,12 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
 
-      - name: Decide the path-gated jobs
+      - name: Decide which jobs the change can affect
         id: changes
-        run: .github/scripts/ci-changes.sh "${GITHUB_EVENT_NAME}" "${GITHUB_OUTPUT}"
+        uses: leinardi/gh-composite-actions/ci-changes@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
 
-  # The workflows' own scripts, against scratch repositories: release-plan.sh with stub gh, docker
-  # and svu commands (release.yaml runs it, and a mistake there would only show in a release), and
-  # the two scripts that decide this workflow's gate, ci-changes.sh and ci-result.sh.
+  # The release's own script, against scratch repositories: release-plan.sh with stub gh, docker and
+  # svu commands (release.yaml runs it, and a mistake there would only show in a release).
   workflow-scripts:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -291,12 +304,6 @@ jobs:
       - name: Test release-plan.sh
         run: bash .github/scripts/release-plan.test.sh
 
-      - name: Test ci-changes.sh
-        run: bash .github/scripts/ci-changes.test.sh
-
-      - name: Test ci-result.sh
-        run: bash .github/scripts/ci-result.test.sh
-
   # The Rust workspace: the same workspace-wide commands as make verify-rust and the pre-commit
   # hooks, plus cargo-deny's licences, bans and sources, offline (make rust-deny-offline). The
   # advisories are the audit job's below: an advisory published against a crate a pull request does
@@ -304,6 +311,12 @@ jobs:
   # include the meta crate's; with SWARM_ROOTLESS_DOCKER_REQUIRE_TOOLS=1 a tool they drive that is
   # missing fails them instead of skipping them. The cache is saved only on main, the one ref whose
   # caches every pull request can restore, under shared-key ci, which pre-commit-all restores too.
+  #
+  # It reads no decision of the changes job, so it runs on a documentation pull request too. The meta
+  # tests judge the repository's own files: the workflows, the make files, the Dockerfile, the scripts,
+  # the integration harness and the list of every tracked file. None opens a document today, but one
+  # that starts to must not depend on somebody remembering to move that document out of the none
+  # rules.
   rust:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -352,7 +365,7 @@ jobs:
         run: make rust-doc
 
       - name: Set up cargo-deny
-        uses: leinardi/gh-composite-actions/setup-cargo-deny@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/setup-cargo-deny@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
 
       # Every workspace member's graph (rust.mk's --workspace), the meta crate's included. No
       # advisories, and never the network (--frozen): it reads the dependencies fetched above.
@@ -360,14 +373,14 @@ jobs:
         run: make rust-deny-offline
 
   # The advisories (with licences, bans and sources again: make rust-deny, as the release's audit
-  # job runs it), only on a pull request that changes an input of make rust-deny (deps from the
-  # changes job), Dependabot's included. A push or a dispatch skips it: the release's own audit
-  # checks the commit it releases against the day's advisories, and scheduled-scan.yaml checks main
-  # weekly. It runs on anything but an explicit deps=false, so a missing output runs it, and
-  # ci-result accepts its skip only on that exact false.
+  # job runs it), only on a pull request that changes an input of make rust-deny or a path the rules
+  # do not know (deps from the changes job), Dependabot's included. A push or a dispatch skips it:
+  # the release's own audit checks the commit it releases against the day's advisories, and
+  # scheduled-scan.yaml checks main weekly. It runs on anything but an explicit deps=false, a failed
+  # changes job included, and ci-result accepts its skip only on that exact false.
   audit:
     needs: changes
-    if: needs.changes.outputs.deps != 'false'
+    if: ${{ !cancelled() && needs.changes.outputs.deps != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
@@ -382,7 +395,7 @@ jobs:
         run: rustup toolchain install --no-self-update
 
       - name: Set up cargo-deny
-        uses: leinardi/gh-composite-actions/setup-cargo-deny@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/setup-cargo-deny@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
 
       - name: Check the Rust dependencies with cargo-deny
         run: make rust-deny
@@ -401,15 +414,15 @@ jobs:
   #
   # Never skipped on a push or a dispatch: release.yaml gates on ci-result of the exact commit it
   # releases. A pull request skips it only when the changes job says code=false: every changed path
-  # is on ci-changes.sh's docs list, which nothing here reads. Anything but that exact false (a
-  # missing output included) runs it, and ci-result accepts the skip only on that false, on a pull
-  # request. Nothing here needs a secret: the prebuilt target never touches dhi.io, and the base is
-  # on Docker Hub, so a pull request from a fork runs it in full too. Ubuntu runners restrict
+  # has a none rule in .github/ci-changes.rules, and nothing here reads those. Anything but that exact
+  # false (a failed changes job included) runs it, and ci-result accepts the skip only on that false,
+  # on a pull request. Nothing here needs a secret: the prebuilt target never touches dhi.io, and the
+  # base is on Docker Hub, so a pull request from a fork runs it in full too. Ubuntu runners restrict
   # unprivileged user namespaces through AppArmor, which rootlesskit needs: the job lifts the
   # restriction on its own throwaway runner.
   image:
     needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.code != 'false'
+    if: ${{ !cancelled() && needs.changes.outputs.code != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -432,7 +445,7 @@ jobs:
       # to follow by digest), so both are tag-only; anything else, the frontend included, by digest.
       # The release runs the same check on the commit it builds.
       - name: Check the Dockerfile pins
-        uses: leinardi/gh-composite-actions/check-pinned-bases@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/check-pinned-bases@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
         with:
           dockerfiles: deployments/docker/Dockerfile
           # As the Dockerfile writes them: the matcher compares the repository as written, with no
@@ -445,12 +458,12 @@ jobs:
       - name: Set up Rust
         run: rustup toolchain install --no-self-update
 
-      # Its own key: the musl target builds other units than the rust job.
+      # A key of its own: the musl target builds other units than the rust job. shared-key is the
+      # whole key: rust-cache reads no key beside it.
       - name: Cache the Rust build
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          shared-key: ci
-          key: static
+          shared-key: ci-static
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Lift the AppArmor user-namespace restriction
@@ -490,12 +503,11 @@ jobs:
 
   # The one check that stands for the rest, for the branch ruleset to require and for release.yaml
   # to gate on: GitHub counts a skipped required job as passing, so this job runs always and
-  # decides (if: always(), which meta/tests/ci_gates.rs holds: without it, the audit job's intended
-  # skip on every push, or a failed changes job, would skip this one too). The rules are
-  # .github/scripts/ci-result.sh's: changes must succeed; conventional-commits may be skipped off
-  # pull requests; audit may be skipped only on the changes job's exact deps=false, and image only
-  # on a pull request with its exact code=false. Every job of
-  # this workflow but the reviewdog annotations is needed here (meta/tests/ci_gates.rs).
+  # decides (without if: always(), the audit job's intended skip on every push, or a failed job, would
+  # skip this one too). Every needed job must succeed, changes included, except three skips:
+  # conventional-commits off pull requests, audit on the changes job's exact deps=false, and image on
+  # a pull request with its exact code=false. Every job of this workflow but the reviewdog
+  # annotations is needed here. meta/tests/ci_gates.rs checks the wiring.
   ci-result:
     if: always()
     needs:
@@ -510,15 +522,9 @@ jobs:
     timeout-minutes: 5
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
       - name: Check the needed jobs
-        env:
-          NEEDS: ${{ toJSON(needs) }}
-          EVENT: ${{ github.event_name }}
-          CODE: ${{ needs.changes.outputs.code }}
-          DEPS: ${{ needs.changes.outputs.deps }}
-        run: .github/scripts/ci-result.sh
+        uses: leinardi/gh-composite-actions/ci-result@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        with:
+          needs: ${{ toJSON(needs) }}
+          jobs: changes pre-commit-all conventional-commits workflow-scripts rust audit image
+          skips: conventional-commits:non-pr image:code audit:deps
