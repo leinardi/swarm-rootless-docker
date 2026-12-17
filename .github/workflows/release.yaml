@@ -1,10 +1,11 @@
 name: Release swarm-rootless-docker
 
 # One run plans, requires CI green on the commit it releases, audits that commit's dependencies,
-# builds the launcher binary once and every image variant from it, tests and scans each, tags the
-# commit, publishes the images and the GitHub release, and moves the floating tags. Adapted from
-# leinardi/herdquay's release workflow: the same order and recovery rules, one image per UID:GID
-# variant, a daily schedule, and a base image resolved and pinned per build.
+# builds the launcher binary once in a job that can write nothing and holds no secret, builds every
+# image variant from it, tests and scans each, tags the commit, publishes the images and the GitHub
+# release, and moves the floating tags. Adapted from leinardi/herdquay's release workflow: the same
+# order and recovery rules, one image per UID:GID variant, a daily schedule, and a base image
+# resolved and pinned per build.
 #
 # What runs and on which commit is decided by .github/scripts/release-plan.sh (its header lists
 # the modes): a new version from HEAD; a rebuild of the latest release's own commit as a patch,
@@ -146,7 +147,7 @@ jobs:
       # release).
       - name: Install svu
         if: inputs.version == ''
-        uses: leinardi/gh-composite-actions/setup-svu@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/setup-svu@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
 
       # A schedule releases HEAD only when CI has already passed on it, and otherwise considers a
       # base rebuild of the latest release: this reads that once, without waiting. It is not the
@@ -157,7 +158,7 @@ jobs:
         id: head-ci
         if: github.event_name == 'schedule'
         continue-on-error: true # a schedule only asks whether HEAD is green yet; ci-green is the gate
-        uses: leinardi/gh-composite-actions/require-ci-green@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/require-ci-green@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
         with:
           accepted-events: push
           # A schedule's event payload has no repository, so its default branch is named here.
@@ -176,7 +177,7 @@ jobs:
         if: github.event_name == 'schedule' && steps.head-ci.outcome == 'success'
         continue-on-error: true # a missing cargo-deny fails the HEAD check below, which means not green
         timeout-minutes: 5
-        uses: leinardi/gh-composite-actions/setup-cargo-deny@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/setup-cargo-deny@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
 
       - name: Check HEAD against today's advisories (schedule)
         id: head-audit
@@ -258,7 +259,7 @@ jobs:
 
     steps:
       - name: Require CI green on the commit to release
-        uses: leinardi/gh-composite-actions/require-ci-green@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/require-ci-green@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
         with:
           sha: ${{ needs.plan.outputs.sha }}
           accepted-events: push
@@ -268,9 +269,10 @@ jobs:
   # The time-sensitive check: advisories are published every day, so the dependency graph of the
   # commit being released is checked again now (advisories, licences, bans and sources), with that
   # commit's deny.toml. It needs only the plan, which names the commit, so it runs alongside
-  # ci-green and the release job's build rather than before them; the release job waits for it to
-  # pass right before its first step that publishes anything, the tag push. Nothing needs it.
-  # Pinning cargo-deny does not pin what it knows: the advisory database is fetched at run time.
+  # ci-green and the build job rather than before them; the release job waits for it to pass before
+  # its last look at the remote tags, ahead of its first step that publishes anything, the tag push.
+  # Nothing needs it. Pinning cargo-deny does not pin what it knows: the advisory database is
+  # fetched at run time.
   audit:
     needs: plan
     if: needs.plan.outputs.mode != 'none'
@@ -289,22 +291,168 @@ jobs:
         run: rustup toolchain install --no-self-update
 
       - name: Set up cargo-deny
-        uses: leinardi/gh-composite-actions/setup-cargo-deny@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/setup-cargo-deny@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
 
       - name: Check the Rust dependencies with cargo-deny
         run: make rust-deny
 
-  # Builds, tests and scans every variant that needs building, then pushes the tag and copies the
-  # tested digests to GHCR, untagged. The commit built is the plan's, which for a base rebuild or a
-  # recovery is older than the workflow's own: its Dockerfile, Makefile, tests and Trivy exceptions
-  # are the ones used, so an old commit is tested the way it was released.
+  # The launcher, in a job of its own: a build runs the dependencies' build scripts and procedural
+  # macros, code this repository does not review, so it runs with a token that can only read the
+  # contents, outside the release environment, with no OIDC token, no secret and no registry login.
+  # The commit built is the plan's, with that commit's own Makefile and toolchain. Only the release
+  # job decides which variants still need a build, so this one builds in every run. The sha256 of
+  # each file travels as a job output, apart from the artifact, and the release job checks it.
+  build:
+    needs:
+      - guard
+      - plan
+      - ci-green
+    if: >-
+      ${{ !cancelled() && needs.guard.result == 'success' && needs.plan.result == 'success'
+      && needs.ci-green.result == 'success' && needs.plan.outputs.mode != 'none' }}
+    # A fixed Ubuntu release, the release job's: that job runs the integration tests compiled here,
+    # which link this runner's glibc, and while GitHub moves ubuntu-latest to a new release the two
+    # jobs could land on different ones. Move both together (meta/tests/release.rs).
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      # The attempt that built them, which names the artifact. A re-run that keeps this job's result
+      # keeps its outputs too, so the release job finds the artifact of the build it was given.
+      attempt: ${{ github.run_attempt }}
+      sha256sums: ${{ steps.digests.outputs.sha256sums }}
+    env:
+      SHA: ${{ needs.plan.outputs.sha }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      # What dtolnay/rust-toolchain exported to every later step of the job.
+      CARGO_INCREMENTAL: "0"
+      CARGO_TERM_COLOR: always
+
+    steps:
+      - name: Checkout the commit to release
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          # toolchain-recover reads the tag and its annotation from the clone.
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      # rust-toolchain.toml names the release, the components and the musl target.
+      - name: Set up Rust
+        run: rustup toolchain install --no-self-update
+
+      # A recovery builds a missing variant with the toolchain the tag records, and fails closed
+      # when it cannot switch to it. Tags from before the toolchain was recorded (v0.3.0 and
+      # earlier) record none and pass with a warning: every variant is an image of its own, with no
+      # release asset whose bytes a rebuilt binary would have to match. A new tag has nothing to
+      # recover, and this is a no-op.
+      - name: Recover the recorded toolchain
+        uses: leinardi/gh-composite-actions/toolchain-recover@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        with:
+          toolchains: rust
+          rust-targets: x86_64-unknown-linux-musl
+          tag: ${{ needs.plan.outputs.mode == 'recover' && needs.plan.outputs.version || '' }}
+          allow-unrecorded: "true"
+
+      # The musl target the launcher is built for, on whichever toolchain is now active (the
+      # commit's rust-toolchain.toml, or the one recovered above), in every mode: a commit's
+      # toolchain file may not list it (v0.3.0 and earlier do not), and a recovery that switched
+      # toolchains installed it only for a toolchain it recorded.
+      - name: Add the musl target
+        run: |
+          set -euo pipefail
+          rustup show active-toolchain
+          rustup target add x86_64-unknown-linux-musl
+
+      # The release's own cache, under its own prefix: written only by this job, which runs on main
+      # only, and never CI's, so no pull request can seed it. It speeds the build, and changes
+      # nothing in what it produces.
+      - name: Cache the Rust build
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: release
+
+      # The launcher, built once for every variant with CI's make target (image-binary): a static
+      # musl binary stamped with this release's version, commit and commit date. A commit from
+      # before that target (v0.3.0 and earlier, rebuilt on a new base) builds the same binary into
+      # the same place with the cargo command its image-build-prebuilt ran.
+      - name: Build the launcher binary
+        run: |
+          set -euo pipefail
+          BUILD_DATE=$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y-%m-%dT%H:%M:%SZ)
+          stamps=(GIT_VERSION="$VERSION" GIT_COMMIT="$SHA" BUILD_DATE="$BUILD_DATE")
+          if make -n image-binary "${stamps[@]}" > /dev/null 2>&1; then
+            make image-binary "${stamps[@]}" < /dev/null
+          else
+            echo "::notice::$SHA's Makefile has no image-binary target: building the binary as its image-build-prebuilt does."
+            SWARM_ROOTLESS_DOCKER_VERSION="$VERSION" SWARM_ROOTLESS_DOCKER_COMMIT="$SHA" SWARM_ROOTLESS_DOCKER_DATE="$BUILD_DATE" \
+              cargo build --release --locked --target x86_64-unknown-linux-musl --bin swarm-rootless-docker < /dev/null
+            mkdir -p target/image-context/out
+            cp target/x86_64-unknown-linux-musl/release/swarm-rootless-docker target/image-context/out/swarm-rootless-docker
+          fi
+          # What the release job takes, outside target/, which the cache restores and saves.
+          mkdir -p "$RUNNER_TEMP/built"
+          cp target/image-context/out/swarm-rootless-docker "$RUNNER_TEMP/built/swarm-rootless-docker"
+
+      # The release job runs the whole image suite when the plan asks for it (full_suite). Its
+      # integration tests are compiled here, as the commit's `make integration-test` compiles them,
+      # so that job runs no cargo for them either.
+      - name: Build the integration tests
+        if: needs.plan.outputs.full_suite == 'true'
+        run: |
+          set -euo pipefail
+          TESTS=$(cargo build --locked --test integration --message-format=json-render-diagnostics < /dev/null \
+            | jq -r 'select(.reason == "compiler-artifact" and .target.name == "integration") | .executable // empty')
+          if [ ! -x "$TESTS" ]; then
+            echo "cargo reported no one integration test executable (got '$TESTS')." >&2
+            exit 1
+          fi
+          cp "$TESTS" "$RUNNER_TEMP/built/integration-tests"
+
+      - name: Record the sha256 of each file
+        id: digests
+        run: |
+          set -euo pipefail
+          # Its own assignment, so a missing file stops the step under set -e.
+          SUMS=$(cd "$RUNNER_TEMP/built" && sha256sum -- *)
+          echo "$SUMS"
+          {
+            echo "sha256sums<<EOF"
+            echo "$SUMS"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      # The run attempt is part of the name: "Re-run all jobs" builds again inside the same workflow
+      # run, where an earlier attempt's artifact is still there, so a name without it could hand the
+      # release job the launcher of another build.
+      - name: Upload the built launcher
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: launcher-${{ needs.plan.outputs.version }}-${{ github.run_attempt }}
+          if-no-files-found: error
+          path: ${{ runner.temp }}/built
+
+  # Builds the images that are missing from the build job's launcher, tests and scans them, then
+  # pushes the tag and copies the tested digests to GHCR, untagged. It compiles nothing: no cargo,
+  # zig or make (meta/tests/release.rs). The commit built is the plan's, which for a base rebuild or
+  # a recovery is older than the workflow's own: its Dockerfile, tests and Trivy exceptions are the
+  # ones used, so an old commit is tested the way it was released.
   release:
     needs:
       - guard
       - plan
       - ci-green
-    if: needs.plan.outputs.mode != 'none'
-    runs-on: ubuntu-latest
+      - build
+    # Written out, without the implicit success(), and naming no result of the build job: a recovery
+    # that reuses every published image needs no launcher, so a build that failed, timed out or was
+    # skipped must not stop it. A run that does build an image stops at "Take the built launcher"
+    # instead, before anything is published.
+    if: >-
+      ${{ !cancelled() && needs.guard.result == 'success' && needs.plan.result == 'success'
+      && needs.ci-green.result == 'success' && needs.plan.outputs.mode != 'none' }}
+    runs-on: ubuntu-26.04 # the build job's, for the reason given there
     timeout-minutes: 90
     # Its deployment branch rule allows main only (the account's IaC), and it has no reviewers: the
     # daily schedule releases with no human in the loop. The later jobs only run after this one.
@@ -329,9 +477,6 @@ jobs:
       FULL_SUITE: ${{ needs.plan.outputs.full_suite }}
       SCAN_BASELINE: ${{ needs.plan.outputs.scan_baseline }}
       DRY_RUN: ${{ inputs.dry_run == true }}
-      # What dtolnay/rust-toolchain exported to every later step of the job.
-      CARGO_INCREMENTAL: "0"
-      CARGO_TERM_COLOR: always
 
     steps:
       # No persisted credentials: the one step that writes to the repository, the tag push, passes
@@ -345,7 +490,8 @@ jobs:
           persist-credentials: false
 
       # The tag push needs the release App (below), so every run but a dry run fails here, before
-      # the build, when the App is not configured, instead of after an hour of building.
+      # any image is built, when the App is not configured, instead of after the tests and scans.
+      # The build job cannot check it: the secret belongs to this job's environment.
       - name: Check the tag-push credentials
         if: env.DRY_RUN != 'true'
         env:
@@ -401,7 +547,7 @@ jobs:
       # docker.io/library/docker, or docker for v0.3.0 and earlier (base_repo, which the plan only
       # takes in those two spellings).
       - name: Check the Dockerfile pins
-        uses: leinardi/gh-composite-actions/check-pinned-bases@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/check-pinned-bases@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
         with:
           dockerfiles: deployments/docker/Dockerfile
           tag-only-images: |
@@ -512,42 +658,69 @@ jobs:
           done
           echo "build=$BUILD" >> "$GITHUB_OUTPUT"
 
-      # For the launcher binary below, and for the integration tests, which the commit's own Makefile
-      # runs with cargo. rust-toolchain.toml names the release, the components and the musl target.
+      # From the build job, and only from one that succeeded, by the attempt that ran it: an earlier
+      # attempt's artifact is never taken for the result of a build that failed in this one.
+      - name: Download the built launcher
+        if: steps.decide.outputs.build == 'true' && needs.build.result == 'success'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: launcher-${{ needs.plan.outputs.version }}-${{ needs.build.outputs.attempt }}
+          path: ${{ runner.temp }}/built
+
+      # The launcher every variant built below COPYs, and the integration tests when the full suite
+      # runs, each checked against the sha256 the build job recorded.
+      - name: Take the built launcher
+        id: binary
+        if: steps.decide.outputs.build == 'true'
+        env:
+          BUILD_RESULT: ${{ needs.build.result }}
+          BUILT: ${{ runner.temp }}/built
+          BUILT_SHA256SUMS: ${{ needs.build.outputs.sha256sums }}
+        run: |
+          set -euo pipefail
+          if [ "$BUILD_RESULT" != "success" ]; then
+            echo "An image is to be built, and its launcher must come from the build job, which ended '$BUILD_RESULT'. This run published nothing: fix the build and use \"Re-run all jobs\" (docs/release.md, \"Recovery\")." >&2
+            exit 1
+          fi
+          FILES=(swarm-rootless-docker)
+          if [ "$FULL_SUITE" = "true" ]; then
+            FILES+=(integration-tests)
+          fi
+          for file in "${FILES[@]}"; do
+            WANT=$(awk -v name="$file" '$2 == name {print $1}' <<<"$BUILT_SHA256SUMS")
+            GOT=$(sha256sum < "$BUILT/$file" | cut -d' ' -f1)
+            if [ -z "$WANT" ] || [ "$GOT" != "$WANT" ]; then
+              echo "The downloaded $file ($GOT) is not the one the build job recorded (${WANT:-none}). This run published nothing." >&2
+              exit 1
+            fi
+            # An artifact loses the executable bit the build set.
+            chmod 0755 "$BUILT/$file"
+            echo "$file: $GOT"
+          done
+          mkdir -p target/image-context/out
+          cp "$BUILT/swarm-rootless-docker" target/image-context/out/swarm-rootless-docker
+          echo "sha256=$(sha256sum < target/image-context/out/swarm-rootless-docker | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      # Nothing is compiled here. The toolchain is set up as the build job sets it up, only to
+      # record it in the tag's annotation and the release notes.
       - name: Set up Rust
         if: steps.decide.outputs.build == 'true'
         run: rustup toolchain install --no-self-update
 
-      # A recovery builds a missing variant with the toolchain the tag records, and fails closed
-      # when it cannot switch to it. Tags from before the toolchain was recorded (v0.3.0 and
-      # earlier) record none and pass with a warning: every variant is an image of its own, with no
-      # release asset whose bytes a rebuilt binary would have to match. A new tag has nothing to
-      # recover, and this is a no-op.
+      # As in the build job: the toolchain the tag records on a recovery, a no-op on a new tag.
       - name: Recover the recorded toolchain
         if: steps.decide.outputs.build == 'true'
-        uses: leinardi/gh-composite-actions/toolchain-recover@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/toolchain-recover@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
         with:
           toolchains: rust
-          rust-targets: x86_64-unknown-linux-musl
-          tag: ${{ steps.tag.outputs.exists == 'true' && needs.plan.outputs.version || '' }}
+          tag: ${{ needs.plan.outputs.mode == 'recover' && needs.plan.outputs.version || '' }}
           allow-unrecorded: "true"
 
-      # The musl target the launcher is built for, on whichever toolchain is now active (the
-      # commit's rust-toolchain.toml, or the one recovered above), in every mode: a commit's
-      # toolchain file may not list it (v0.3.0 and earlier do not), and a recovery that switched
-      # toolchains installed it only for a toolchain it recorded.
-      - name: Add the musl target
-        if: steps.decide.outputs.build == 'true'
-        run: |
-          set -euo pipefail
-          rustup show active-toolchain
-          rustup target add x86_64-unknown-linux-musl
-
-      # The toolchain this run builds with, as the new tag's annotation records it.
+      # The toolchain the build job built with, as the new tag's annotation records it.
       - name: Record the toolchain
         id: toolchains
         if: steps.decide.outputs.build == 'true'
-        uses: leinardi/gh-composite-actions/toolchain-record@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/toolchain-record@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
         with:
           toolchains: rust
 
@@ -568,46 +741,16 @@ jobs:
           printf 'swarm-rootless-docker %s\n\n%s\n%s\n' "$VERSION" "$TOOLCHAINS" "$RECORD" > "$RUNNER_TEMP/tag-message.txt"
           git tag -a "$VERSION" -F "$RUNNER_TEMP/tag-message.txt"
 
-      # The release's own cache, under its own prefix: written only by this workflow, which runs on
-      # main only, and never CI's. It speeds the build, and changes nothing in what it produces.
-      - name: Cache the Rust build
-        if: steps.decide.outputs.build == 'true'
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          prefix-key: release
-
-      # The launcher, built once for every variant with CI's make target (image-binary): a static
-      # musl binary stamped with this release's version, commit and commit date. A commit from
-      # before that target (v0.3.0 and earlier, rebuilt on a new base) builds the same binary into
-      # the same place with the cargo command its image-build-prebuilt ran.
-      - name: Build the launcher binary
-        id: binary
-        if: steps.decide.outputs.build == 'true'
-        env:
-          BUILD_DATE: ${{ steps.commit.outputs.build_date }}
-        run: |
-          set -euo pipefail
-          stamps=(GIT_VERSION="$VERSION" GIT_COMMIT="$SHA" BUILD_DATE="$BUILD_DATE")
-          if make -n image-binary "${stamps[@]}" > /dev/null 2>&1; then
-            make image-binary "${stamps[@]}" < /dev/null
-          else
-            echo "::notice::$SHA's Makefile has no image-binary target: building the binary as its image-build-prebuilt does."
-            SWARM_ROOTLESS_DOCKER_VERSION="$VERSION" SWARM_ROOTLESS_DOCKER_COMMIT="$SHA" SWARM_ROOTLESS_DOCKER_DATE="$BUILD_DATE" \
-              cargo build --release --locked --target x86_64-unknown-linux-musl --bin swarm-rootless-docker < /dev/null
-            mkdir -p target/image-context/out
-            cp target/x86_64-unknown-linux-musl/release/swarm-rootless-docker target/image-context/out/swarm-rootless-docker
-          fi
-          BINARY=target/image-context/out/swarm-rootless-docker
-          echo "binary=$BINARY" >> "$GITHUB_OUTPUT"
-          echo "sha256=$(sha256sum < "$BINARY" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-          echo "$BINARY: $(sha256sum < "$BINARY" | cut -d' ' -f1)"
-
-      # Host network, so the builder reaches the job-local registry on localhost.
+      # Host network, so the builder reaches the job-local registry on localhost. The action also
+      # restores the buildx binary from the Actions cache by default. Every job that runs on main
+      # can write that cache, the build job with its third-party code included, so this job, which
+      # holds the write access, restores none.
       - name: Set up Buildx
         if: steps.decide.outputs.build == 'true'
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
         with:
           driver-opts: network=host
+          cache-binary: false
 
       - name: Start the job-local registries
         if: steps.decide.outputs.build == 'true'
@@ -631,13 +774,13 @@ jobs:
           done
 
       # The only image builds, one per variant, as CI builds them (make image-build-prebuilt): the
-      # named context `build` replaces the Dockerfile's build stage with the binary above, so dhi.io
-      # is never contacted, and a second one replaces the runtime stage's FROM with exactly the base
-      # digest the plan resolved. Pushed by digest with no tag, with the SBOM and mode=max
-      # provenance in the index. Every layer is recompressed as gzip: for a zstd layer skopeo
-      # rewrites the index entries with a compression annotation, which --preserve-digests then
-      # refuses, so the copy below could not keep the tested digest. No build cache: the image is
-      # the base, the user rewrite and one COPY.
+      # named context `build` replaces the Dockerfile's build stage with the build job's launcher,
+      # so nothing is compiled and dhi.io is never contacted, and a second one replaces the runtime
+      # stage's FROM with exactly the base digest the plan resolved. Pushed by digest with no tag,
+      # with the SBOM and mode=max provenance in the index. Every layer is recompressed as gzip: for
+      # a zstd layer skopeo rewrites the index entries with a compression annotation, which
+      # --preserve-digests then refuses, so the copy below could not keep the tested digest. No
+      # build cache: the image is the base, the user rewrite and one COPY.
       - name: Build the images into the job-local registry
         if: steps.decide.outputs.build == 'true'
         env:
@@ -765,7 +908,7 @@ jobs:
           echo "base_line=$PLATFORMS \`$RESOLVED\`" >> "$GITHUB_OUTPUT"
 
       # The short smoke test of every built image, pulled back from the job-local registry by its
-      # platform digest rather than built again: its launcher is the binary built above, byte for
+      # platform digest rather than built again: its launcher is the build job's binary, byte for
       # byte, and it says which release it is (the labels above are the build arguments read back;
       # this runs the binary, so a version module that stops reading its stamps fails here, before
       # any tag exists). The image is amd64 only, so no emulation is needed.
@@ -787,7 +930,7 @@ jobs:
             GOT=$(docker run --rm --network none "$LOCAL_IMAGE@$platform" --version < /dev/null)
             docker image rm "$LOCAL_IMAGE@$platform" > /dev/null
             if [ "$IN_IMAGE" != "$BINARY_SHA256" ]; then
-              echo "uid $uid's launcher is $IN_IMAGE, not the binary built above ($BINARY_SHA256). Nothing was tagged or published." >&2
+              echo "uid $uid's launcher is $IN_IMAGE, not the build job's binary ($BINARY_SHA256). Nothing was tagged or published." >&2
               exit 1
             fi
             if [ "$GOT" != "$WANT" ]; then
@@ -810,9 +953,10 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           docker swarm init > /dev/null
 
-      # ci.yaml's image checks and integration tests, with the commit's own Makefile and scripts,
+      # ci.yaml's image checks and integration tests, with the commit's own script and tests,
       # against each built platform digest pulled back from the job-local registry rather than a
-      # second build.
+      # second build. The commands are those of the commit's `make image-test` and `make integration-test`,
+      # the same in every release so far, without make and cargo: the build job compiled the tests.
       - name: Test the built images (full suite)
         if: steps.decide.outputs.build == 'true' && env.FULL_SUITE == 'true'
         env:
@@ -834,9 +978,9 @@ jobs:
             IMAGE="swarm-rootless-docker:release-uid$uid"
             docker pull "$LOCAL_IMAGE@$platform"
             docker tag "$LOCAL_IMAGE@$platform" "$IMAGE"
-            make image-test IMAGE="$IMAGE" ROOTLESS_UID="$uid" ROOTLESS_GID="$gid" < /dev/null
+            scripts/image-test.sh "$IMAGE" "$uid" "$gid" < /dev/null
             if [ "$uid:$gid" = "$INTEGRATION_VARIANT" ]; then
-              make integration-test IMAGE="$IMAGE" < /dev/null
+              SRD_IT=1 SRD_IT_IMAGE="$IMAGE" "$RUNNER_TEMP/built/integration-tests" --test-threads=1 < /dev/null
             fi
             docker image rm "$IMAGE" "$LOCAL_IMAGE@$platform" > /dev/null
           done 3< "$VARIANTS_FILE"
@@ -854,11 +998,21 @@ jobs:
       # scanned by the publish job.
       - name: Scan the uid 568 image
         if: steps.images.outputs.uid568 != ''
-        uses: leinardi/gh-composite-actions/trivy-gate@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/trivy-gate@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
         with:
           image: ${{ env.LOCAL_IMAGE }}@${{ steps.images.outputs.uid568 }}
           platform: ${{ env.PLATFORMS }}
           baseline-image: ${{ needs.plan.outputs.scan_baseline }}
+
+      # The audit runs alongside the build rather than before it, so the build does not wait for the
+      # advisories; nothing is published until it has passed in this run attempt (an earlier
+      # attempt's pass never counts, so a re-run uses "Re-run all jobs" - docs/release.md). A dry
+      # run waits for it too, so it reports the audit a real run would face. It comes before the tag
+      # gate, so the remote's tags are read after the wait, right before the point of no return.
+      - name: Require the audit to have passed
+        uses: leinardi/gh-composite-actions/require-job-success@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        with:
+          job: audit
 
       # The last look at the tags before the point of no return. Concurrency serializes the
       # workflow, but a tag can also arrive from outside it, and the plan ran before the builds.
@@ -932,15 +1086,6 @@ jobs:
             echo "uid $uid: copied $digest with its digest and $ATTESTATIONS attestation manifests intact."
           done 3< "$VARIANTS_FILE"
 
-      # The audit runs alongside this job rather than before it, so the build does not wait for
-      # the advisories; nothing is published until it has passed in this run attempt (an earlier
-      # attempt's pass never counts, so a re-run uses "Re-run all jobs" - docs/release.md). A dry
-      # run waits for it too, so it reports the audit a real run would face.
-      - name: Require the audit to have passed
-        uses: leinardi/gh-composite-actions/require-job-success@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
-        with:
-          job: audit
-
       - name: Report what a real run would publish
         if: env.DRY_RUN == 'true'
         env:
@@ -971,7 +1116,7 @@ jobs:
       # the same way. A base rebuild always tags an older commit, so it needs a token that holds
       # it: the release App's, minted here, scoped to this repository and to these two
       # permissions, and revoked at the end of the job. Minted just before the push, since it
-      # lives one hour and the build before it can take longer.
+      # lives one hour and the image builds, tests and scans before it can take longer.
       - name: Mint the tag-push token
         id: app-token
         if: env.DRY_RUN != 'true' && steps.tag.outputs.exists != 'true'
@@ -1040,7 +1185,11 @@ jobs:
     needs:
       - plan
       - release
-    if: ${{ !inputs.dry_run }}
+    # Written out: the implicit success() is false when any job before this one failed, the build
+    # job a recovery can do without included.
+    if: >-
+      ${{ !cancelled() && !inputs.dry_run && needs.plan.result == 'success'
+      && needs.release.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # It holds packages: write and an OIDC identity, so it is deployed to the release environment
@@ -1114,7 +1263,7 @@ jobs:
         id: reuse-scan
         if: matrix.variant.action == 'reuse'
         continue-on-error: true # findings in an image already published are warnings
-        uses: leinardi/gh-composite-actions/trivy-gate@addc113a34e0a96ca2e08218380fdecad2fdd230 # v1.4.2
+        uses: leinardi/gh-composite-actions/trivy-gate@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
         with:
           image: ${{ env.IMAGE_REPO }}@${{ matrix.variant.digest }}
           platform: ${{ env.PLATFORMS }}
@@ -1168,7 +1317,10 @@ jobs:
       - plan
       - release
       - publish
-    if: ${{ !inputs.dry_run }}
+    # Explicit for the same reason as publish's.
+    if: >-
+      ${{ !cancelled() && !inputs.dry_run && needs.plan.result == 'success'
+      && needs.release.result == 'success' && needs.publish.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # It holds contents: write and packages: write: deployed to the release environment too.

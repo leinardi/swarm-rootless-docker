@@ -1,0 +1,6 @@
+# actionlint 1.7.12, the latest release, does not know GitHub's ubuntu-26.04 runner label yet, and its
+# only list of extra labels is this one. release.yaml names it. Remove this file once actionlint
+# knows the label.
+self-hosted-runner:
+  labels:
+    - ubuntu-26.04
