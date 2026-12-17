@@ -112,8 +112,8 @@ jobs:
   plan:
     needs: guard
     runs-on: ubuntu-latest
-    # 15 minutes for the plan itself, after at most 15 for the schedule's bounded checks of HEAD.
-    timeout-minutes: 30
+    # 15 minutes for the plan itself, after at most 20 for the schedule's bounded checks of HEAD.
+    timeout-minutes: 35
     permissions:
       contents: read
       packages: read # the published images' base digest labels
@@ -182,7 +182,8 @@ jobs:
         id: head-audit
         if: github.event_name == 'schedule' && steps.head-ci.outcome == 'success'
         continue-on-error: true # a schedule only asks whether HEAD passes today's advisories; audit is the gate
-        timeout-minutes: 10
+        # The audit job's own bound: a HEAD the audit could pass in time is never read as not green.
+        timeout-minutes: 15
         run: |
           set -euo pipefail
           rustup toolchain install --no-self-update
