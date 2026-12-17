@@ -98,12 +98,13 @@ is_docs() {
 }
 
 # An input of make rust-deny: the manifests and the lock, its configuration, the make files that
-# define the recipe (and the bootstrap script the Makefile runs before loading them), cargo's
+# define the recipe (every name GNU make reads by default: GNUmakefile and makefile come before
+# Makefile) (and the bootstrap script the Makefile runs before loading them), cargo's
 # configuration and toolchain, the workflow that runs it, and the gate's own scripts, so a change
 # to how this skip is decided or accepted runs the job it can skip.
 is_deps_input() {
 	case "$1" in
-	Cargo.lock | Cargo.toml | */Cargo.toml | deny.toml | Makefile | .mk/* | \
+	Cargo.lock | Cargo.toml | */Cargo.toml | deny.toml | GNUmakefile | makefile | Makefile | .mk/* | \
 		scripts/bootstrap-mk-common.sh | .cargo/* | rust-toolchain.toml | \
 		.github/workflows/ci.yaml | .github/scripts/ci-changes.sh | .github/scripts/ci-result.sh)
 		return 0
