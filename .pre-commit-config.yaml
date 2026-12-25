@@ -46,6 +46,8 @@ repos:
         args: ["**/*.md", "!.claude/skills"]
         pass_filenames: false
         always_run: true
+        # always_run alone would run it at commit-msg too.
+        stages: [pre-commit]
         additional_dependencies:
           - markdownlint-rule-table-format@1.0.3
           - markdownlint-rule-relative-links@5.1.4
