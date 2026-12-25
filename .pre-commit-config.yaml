@@ -41,6 +41,7 @@ repos:
       - id: markdownlint-cli2
         additional_dependencies:
           - markdownlint-rule-table-format@1.0.3
+          - markdownlint-rule-relative-links@5.1.4
   # Pinned rather than taken from the system, so a developer machine and CI run the same release.
   - repo: https://github.com/shellcheck-py/shellcheck-py
     rev: v0.12.0.1
@@ -144,21 +145,6 @@ repos:
         language_version: 22.15.0
         files: ^(?:.*/)?(?:docker-)?compose(?:\.[\w-]+)?\.ya?ml$
         args: [--fix]
-  # Every relative link and fragment in the Markdown resolves, offline: an external URL is not
-  # fetched. A whole-tree check, so it always runs (deleting a linked page passes no file to the
-  # hook at all) and takes its inputs from args rather than from the file list. --hidden reaches
-  # .github, .agents and .claude, which the glob skips otherwise; .gitignore still applies. The
-  # hook installs the pinned release with cargo-binstall on its first run.
-  - repo: https://github.com/lycheeverse/lychee
-    rev: lychee-v0.24.2
-    hooks:
-      - id: lychee
-        name: lychee
-        args: ["--offline", "--include-fragments", "--no-progress", "--hidden", "--extensions", "md", "."]
-        types: [markdown]
-        pass_filenames: false
-        always_run: true
-        stages: [pre-commit]
   # Dockerfile Roast, built from source at this rev (language: rust), so every machine runs the
   # same release. Policy in droast.toml; its ShellCheck bridge is required and runs the
   # `shellcheck` on PATH, which CI pins with gh-composite-actions' setup-shellcheck.

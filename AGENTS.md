@@ -221,7 +221,7 @@ Run before considering an edit done. `make check` applies to every row.
 | `.pre-commit-config.yaml`, `Makefile`, `.mk/**` | `make check`, `cargo test --locked -p meta --test toolchain`, `make help`; a hook that needs a system tool also gets it in `ci.yaml`'s `pre-commit-all` |
 | `scripts/bootstrap-mk-common.sh`, the make-common `.mk` files | never by hand: port the change to make-common, then `make mk-common-update` and `make help` |
 | `meta/**` | `SWARM_ROOTLESS_DOCKER_REQUIRE_TOOLS=1 cargo test --locked -p meta` |
-| `**/*.md`, `.agents/skills/**` | `pre-commit run lychee --all-files` (offline link and fragment check); prose wraps at 100 columns (markdownlint) |
+| `**/*.md`, `.agents/skills/**` | `pre-commit run markdownlint-cli2 --all-files` (relative links and fragments, prose wrapped at 100 columns); on every file, because a deleted page or a renamed heading breaks links in files you did not touch |
 
 ## Rust coding rules
 
