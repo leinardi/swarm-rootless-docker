@@ -38,7 +38,14 @@ repos:
   - repo: https://github.com/DavidAnson/markdownlint-cli2
     rev: v0.25.0
     hooks:
+      # The whole tree on every commit, not only the staged files: a deleted page or a renamed heading
+      # breaks links in Markdown nobody touched, and a deletion passes no file to the hook at all. The
+      # glob reaches the dot directories and .gitignore applies; .claude/skills is a symlink to
+      # .agents/skills, which would be read twice.
       - id: markdownlint-cli2
+        args: ["**/*.md", "!.claude/skills"]
+        pass_filenames: false
+        always_run: true
         additional_dependencies:
           - markdownlint-rule-table-format@1.0.3
           - markdownlint-rule-relative-links@5.1.4
