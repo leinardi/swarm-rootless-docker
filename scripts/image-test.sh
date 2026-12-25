@@ -115,7 +115,8 @@ fi
 
 # The binary itself: its version, and its usage (exit 2) for no argument or for the upstream
 # entrypoint's arguments, which must never start a daemon.
-if docker run --rm --network none "${image}" --version | grep -q '^swarm-rootless-docker '; then
+if version="$(docker run --rm --network none "${image}" --version)" &&
+	grep -q '^swarm-rootless-docker ' <<<"${version}"; then
 	pass "version"
 else
 	fail "version"

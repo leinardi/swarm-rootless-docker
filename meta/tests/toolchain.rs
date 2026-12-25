@@ -273,7 +273,7 @@ fn shellcheck_control_fails_on_another_version() {
     let check = |ci: &str| one_value("ShellCheck", &shellcheck_sources(&hooks, ci), &[]).len();
     assert_eq!(check(&ci), 0);
     assert_eq!(
-        check(&altered(&ci, "version: v0.11.0", "version: v0.9.0")),
+        check(&altered(&ci, "version: v0.12.0", "version: v0.9.0")),
         1
     );
     assert_eq!(check("env: {}\n"), 1);
