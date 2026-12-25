@@ -49,7 +49,7 @@ as well. Turn it on only on a throwaway node: never on a machine that is part of
 
 ## CI
 
-`ci.yaml`'s `ci-result` is the one required check, over:
+`ci.yaml`'s `ci-result` is the one required check of CI, over:
 
 - `pre-commit-all`: every hook on every file;
 - `conventional-commits` (pull requests);

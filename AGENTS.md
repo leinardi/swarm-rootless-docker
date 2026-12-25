@@ -59,10 +59,10 @@ make image-build-test       # image-build, then image-test (ordered, safe under 
 make integration-test       # tests/integration.rs on this Docker; needs the AppArmor sysctl at 0
 ```
 
-In CI, `ci-result` is the one required check, and the one the release gates on: it needs `changes`,
-`pre-commit-all`, `conventional-commits`, `workflow-scripts`, `rust`, `audit` and `image`
-(`ci.yaml`; `meta/tests/ci_gates.rs` holds it to every job but the reviewdog ones, which only
-annotate pull requests). `rust` runs cargo-deny's licences, bans and sources offline
+In CI, `ci-result` is the one required check of CI, and the one the release gates on: it needs
+`changes`, `pre-commit-all`, `conventional-commits`, `workflow-scripts`, `rust`, `audit` and
+`image` (`ci.yaml`; `meta/tests/ci_gates.rs` holds it to every job but the reviewdog ones, which
+only annotate pull requests). `rust` runs cargo-deny's licences, bans and sources offline
 (`make rust-deny-offline`); `audit` runs the full `make rust-deny`, advisories included, only on a
 pull request that changes an input of it or a path the rules do not know (`changes`). `image` tests
 the release's packaging path for every variant: `make image-build-prebuilt`, `make image-test` with
@@ -124,10 +124,12 @@ A Cargo workspace: the root package `swarm-rootless-docker` (the binary) and `me
   launcher in an unprivileged job, build, test and scan each variant, tag, publish to GHCR with
   provenance and a cosign signature, move the floating tags), `scheduled-scan.yaml` (weekly: the
   images behind the floating tags, a pull request refreshing the `.trivyignore.yaml` entries that
-  expire within ten days, and cargo-deny) and `pre-commit-warmup.yaml` (refreshes the pre-commit
-  cache on `main`). `.github/scripts/` holds the release's own script and its tests,
-  `release-plan.sh` (what to release), and `.github/ci-changes.rules` what each changed path needs
-  in CI. The shared steps come from `leinardi/gh-composite-actions`, pinned by SHA: `ci-changes`
+  expire within ten days, and cargo-deny), `pre-commit-warmup.yaml` (refreshes the pre-commit
+  cache on `main`) and `ai-review.yaml` (ai-code-review on every pull request, set up in
+  `.ai-code-review.yaml`; [Pull request reviews](#pull-request-reviews)). `.github/scripts/` holds
+  the release's own script and its tests, `release-plan.sh` (what to release), and
+  `.github/ci-changes.rules` what each changed path needs in CI. The shared steps come from
+  `leinardi/gh-composite-actions`, pinned by SHA: `ci-changes`
   (which path-gated jobs a CI run needs), `ci-result` (the required check's verdict),
   `require-ci-green`, `require-job-success`, `check-pinned-bases`, `trivy-gate` (the Trivy gate,
   with the base diff in base mode), `trivyignore-refresh` (the expiring entries' pull request,
@@ -289,8 +291,9 @@ declares `[lints] workspace = true`, and every lint and test command runs worksp
 - `SWARM_ROOTLESS_DOCKER_REQUIRE_TOOLS=1` (set by the `rust` CI job) turns a missing external tool
   a unit test drives (`setfacl`, in the probe's tests) into a failure instead of a skip.
 - Pin every action and reusable workflow by full commit SHA, with the version in a trailing comment
-  (`@<sha> # vX.Y.Z`). Give every workflow a top-level `permissions: contents: read`, and widen it
-  only on the job that needs more. Pass `${{ }}` expressions into `run:` scripts through `env:`.
+  (`@<sha> # vX.Y.Z`). The one exception is ai-code-review in `ai-review.yaml`, the maintainer's own,
+  at `@v1`. Give every workflow a top-level `permissions: contents: read`, and widen it only on the
+  job that needs more. Pass `${{ }}` expressions into `run:` scripts through `env:`.
 - `.serena/` is Serena's own config and memories; pre-commit excludes it.
 
 ## Markdown
@@ -304,6 +307,29 @@ Skills live in `.agents/skills/` (symlinked as `.claude/skills`). Load them befo
 after review:
 
 - `adversarial-review` — for any review request ("review my diff", "is this ready to merge").
+
+## Pull request reviews
+
+[ai-code-review](https://github.com/leinardi/ai-code-review) reviews every pull request with Claude
+(`.github/workflows/ai-review.yaml`, settings in `.ai-code-review.yaml`; the versions on `main`
+count). The App `leinardi-ai-review-public` posts the results. It replaces CodeRabbit: do not comment
+`@coderabbitai` any more.
+
+- **It starts by itself** when a pull request is opened, marked ready or pushed to. Comment `/review`,
+  with nothing else in the comment, to get a review again or after a failed one. Every review uses the
+  maintainer's Claude plan, so push finished work, not every small step.
+- **One comment is the summary**, edited after each round: the result, the open findings and a prompt
+  with all of them. New findings on the diff also get inline comments. Older reviews are hidden.
+- **Check each finding against the code.** Fix it, or answer in its conversation why it does not hold:
+  the next round reads the answer. Conversations about fixed findings are resolved automatically.
+- **The required check `ai-code-review (main)`** is green when nothing blocks the merge, yellow while
+  there is no result, and red for blocking findings or a failed review; its text gives the reason.
+- **Approvals:** the App approves the maintainer's pull requests when nothing blocks them. It never
+  approves those of bots, such as Dependabot, or from forks: they get the comment, the check and,
+  where something blocks, a request for changes, and the maintainer decides. A fork's pull request
+  needs a `/review` from the maintainer for each commit.
+- A push makes the approval outdated, and a pull request has to be up to date with `main`: update it
+  once, right before the merge.
 
 ## Commit messages
 

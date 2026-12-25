@@ -108,7 +108,9 @@ The security boundary of the whole project. Any widening is **critical**.
 ### Workflows
 
 - Every action and reusable workflow is pinned by full commit SHA, with the version in a
-  trailing comment that matches the SHA. A tag or branch ref is a finding.
+  trailing comment that matches the SHA. A tag or branch ref is a finding. The one exception:
+  `ai-review.yaml` calls `leinardi/ai-code-review` at `@v1`, on `pull_request_target`, and runs no
+  code of the pull request.
 - Top-level `permissions: contents: read`; a job that needs more says so on the job, and no
   more than it uses. A write permission on a job that runs pull-request code is **critical**.
 - No `${{ }}` expression inlined in a `run:` script or a `github-script` body: it goes through
@@ -116,7 +118,7 @@ The security boundary of the whole project. Any widening is **critical**.
   script injection, **critical**.
 - A job gated on `github.event_name == 'pull_request'` must not be a required check that other
   events need to report.
-- `ci-result` is the one required check, and runs `if: always()`. A gating job missing from its
+- `ci-result` is the one required check of CI, and runs `if: always()`. A gating job missing from its
   `needs` gates nothing; a result other than `success` may pass it only for
   `conventional-commits`, skipped off pull requests, and for a path-gated job (`audit`, and
   `image` on a pull request) skipped on the `changes` job's explicit lowercase `false`. Each of

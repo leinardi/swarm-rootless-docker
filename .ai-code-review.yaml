@@ -1,0 +1,65 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/leinardi/ai-code-review/v1/schema/settings.schema.json
+#
+# How https://github.com/leinardi/ai-code-review reviews the pull requests here. Only the version on
+# main counts. AGENTS.md ("Pull request reviews") says how to work with it.
+
+# gh-leinardi-iac requires the check this reports, so switching it off here blocks every merge.
+approve: true
+
+# Dependabot opens the dependency updates. The trivyignore App opens the refresh of the expiring
+# .trivyignore.yaml exceptions (scheduled-scan.yaml, ignorefile job).
+allowed-bots: ["dependabot[bot]", "trivyignore[bot]"]
+
+guidance:
+  - .agents/skills/adversarial-review/SKILL.md
+  - AGENTS.md
+
+instructions:
+  - text: |
+      The user-level skills that the review rules name are not available here: judge by the rules in
+      this repository. CI runs the gates, so do not report missing evidence that they were run.
+  - text: |
+      These files are copies from make-common, where a change to them is made and reviewed. Report
+      only an edit that does not come from there, or what would break this repository.
+    paths:
+      - .mk/.mk-common-version
+      - .mk/help.mk
+      - .mk/password.mk
+      - .mk/pre-commit.mk
+      - .mk/rust.mk
+      - scripts/bootstrap-mk-common.sh
+
+# Recorded on a real machine, not written here. Lock files are left out by default, and in
+# Dependabot's updates they are reviewed by their release notes.
+exclude:
+  - testdata/nfs4/*.b64
+
+skip:
+  titles: [WIP]
+
+related:
+  - repo: leinardi/herdquay
+    why: >-
+      The consumer of the example stack (docker-compose.yaml, README). It depends on the daemon's
+      socket path, UID and same-path workspace (its docs/docker-diagnostics.md). Look there when one
+      of these, or the example, changes.
+    clone: on-demand
+  - repo: leinardi/rust-common
+    why: >-
+      The crates pinned by tag in Cargo.toml: the Docker client, logging, version stamps and the
+      meta-test helpers. Look there when a call or the pin changes.
+    clone: on-demand
+  - repos:
+      - leinardi/gh-composite-actions
+      - leinardi/gh-reusable-workflows
+      - leinardi/gha-pre-commit-reviewdog-actions
+    why: >-
+      The actions and the warm-up workflow that the workflows here call, pinned by SHA (the CI
+      verdict and path filter, the release's gates, the reviewdog jobs). Look there for the inputs
+      of a call, or when a pin moves.
+    clone: on-demand
+  - repo: leinardi/make-common
+    why: >-
+      The make fragments the Makefile lists in MK_COMMON_FILES, their bootstrap script and the
+      license-header hook. Look there when one of the copies changes.
+    clone: on-demand
