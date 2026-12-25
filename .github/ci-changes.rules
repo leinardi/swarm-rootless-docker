@@ -19,7 +19,7 @@ code,deps  rust-toolchain.toml
 code,deps  .github/workflows/ci.yaml
 
 # What the image job cannot read: the documentation and agent files .dockerignore leaves out of the
-# build context, the licence, and the settings of tools it does not run (CodeRabbit; Trivy, which
+# build context, the licence, and the settings of tools it does not run (ai-code-review; Trivy, which
 # runs in the release and the weekly scan). Never add a path the image checks or the integration
 # tests read.
 none       docs/*
@@ -27,7 +27,7 @@ none       *.md
 none       .agents/*
 none       .serena/*
 none       LICENSE
-none       .coderabbit.yaml
+none       .ai-code-review.yaml
 none       .trivyignore.yaml
 
 code       src/*
