@@ -147,7 +147,7 @@ jobs:
       # release).
       - name: Install svu
         if: inputs.version == ''
-        uses: leinardi/gh-composite-actions/setup-svu@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        uses: leinardi/gh-composite-actions/setup-svu@1c38d6a64dcdb4b0063f6cb3ced9721ed9022541 # v1.6.1
 
       # A schedule releases HEAD only when CI has already passed on it, and otherwise considers a
       # base rebuild of the latest release: this reads that once, without waiting. It is not the
@@ -158,7 +158,7 @@ jobs:
         id: head-ci
         if: github.event_name == 'schedule'
         continue-on-error: true # a schedule only asks whether HEAD is green yet; ci-green is the gate
-        uses: leinardi/gh-composite-actions/require-ci-green@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        uses: leinardi/gh-composite-actions/require-ci-green@1c38d6a64dcdb4b0063f6cb3ced9721ed9022541 # v1.6.1
         with:
           accepted-events: push
           # A schedule's event payload has no repository, so its default branch is named here.
@@ -177,7 +177,7 @@ jobs:
         if: github.event_name == 'schedule' && steps.head-ci.outcome == 'success'
         continue-on-error: true # a missing cargo-deny fails the HEAD check below, which means not green
         timeout-minutes: 5
-        uses: leinardi/gh-composite-actions/setup-cargo-deny@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        uses: leinardi/gh-composite-actions/setup-cargo-deny@1c38d6a64dcdb4b0063f6cb3ced9721ed9022541 # v1.6.1
 
       - name: Check HEAD against today's advisories (schedule)
         id: head-audit
@@ -259,7 +259,7 @@ jobs:
 
     steps:
       - name: Require CI green on the commit to release
-        uses: leinardi/gh-composite-actions/require-ci-green@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        uses: leinardi/gh-composite-actions/require-ci-green@1c38d6a64dcdb4b0063f6cb3ced9721ed9022541 # v1.6.1
         with:
           sha: ${{ needs.plan.outputs.sha }}
           accepted-events: push
@@ -291,7 +291,7 @@ jobs:
         run: rustup toolchain install --no-self-update
 
       - name: Set up cargo-deny
-        uses: leinardi/gh-composite-actions/setup-cargo-deny@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        uses: leinardi/gh-composite-actions/setup-cargo-deny@1c38d6a64dcdb4b0063f6cb3ced9721ed9022541 # v1.6.1
 
       - name: Check the Rust dependencies with cargo-deny
         run: make rust-deny
@@ -349,7 +349,7 @@ jobs:
       # release asset whose bytes a rebuilt binary would have to match. A new tag has nothing to
       # recover, and this is a no-op.
       - name: Recover the recorded toolchain
-        uses: leinardi/gh-composite-actions/toolchain-recover@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        uses: leinardi/gh-composite-actions/toolchain-recover@1c38d6a64dcdb4b0063f6cb3ced9721ed9022541 # v1.6.1
         with:
           toolchains: rust
           rust-targets: x86_64-unknown-linux-musl
@@ -547,7 +547,7 @@ jobs:
       # docker.io/library/docker, or docker for v0.3.0 and earlier (base_repo, which the plan only
       # takes in those two spellings).
       - name: Check the Dockerfile pins
-        uses: leinardi/gh-composite-actions/check-pinned-bases@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        uses: leinardi/gh-composite-actions/check-pinned-bases@1c38d6a64dcdb4b0063f6cb3ced9721ed9022541 # v1.6.1
         with:
           dockerfiles: deployments/docker/Dockerfile
           tag-only-images: |
@@ -710,7 +710,7 @@ jobs:
       # As in the build job: the toolchain the tag records on a recovery, a no-op on a new tag.
       - name: Recover the recorded toolchain
         if: steps.decide.outputs.build == 'true'
-        uses: leinardi/gh-composite-actions/toolchain-recover@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        uses: leinardi/gh-composite-actions/toolchain-recover@1c38d6a64dcdb4b0063f6cb3ced9721ed9022541 # v1.6.1
         with:
           toolchains: rust
           tag: ${{ needs.plan.outputs.mode == 'recover' && needs.plan.outputs.version || '' }}
@@ -720,7 +720,7 @@ jobs:
       - name: Record the toolchain
         id: toolchains
         if: steps.decide.outputs.build == 'true'
-        uses: leinardi/gh-composite-actions/toolchain-record@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        uses: leinardi/gh-composite-actions/toolchain-record@1c38d6a64dcdb4b0063f6cb3ced9721ed9022541 # v1.6.1
         with:
           toolchains: rust
 
@@ -998,7 +998,7 @@ jobs:
       # scanned by the publish job.
       - name: Scan the uid 568 image
         if: steps.images.outputs.uid568 != ''
-        uses: leinardi/gh-composite-actions/trivy-gate@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        uses: leinardi/gh-composite-actions/trivy-gate@1c38d6a64dcdb4b0063f6cb3ced9721ed9022541 # v1.6.1
         with:
           image: ${{ env.LOCAL_IMAGE }}@${{ steps.images.outputs.uid568 }}
           platform: ${{ env.PLATFORMS }}
@@ -1010,7 +1010,7 @@ jobs:
       # run waits for it too, so it reports the audit a real run would face. It comes before the tag
       # gate, so the remote's tags are read after the wait, right before the point of no return.
       - name: Require the audit to have passed
-        uses: leinardi/gh-composite-actions/require-job-success@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        uses: leinardi/gh-composite-actions/require-job-success@1c38d6a64dcdb4b0063f6cb3ced9721ed9022541 # v1.6.1
         with:
           job: audit
 
@@ -1227,7 +1227,7 @@ jobs:
       # cosign v3 stores the signature as a Sigstore bundle in an OCI 1.1 referring artifact;
       # a consumer needs cosign v3, or v2.6+ with --new-bundle-format, to verify.
       - name: Install cosign
-        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Attest image provenance
         if: matrix.variant.action == 'build'
@@ -1263,7 +1263,7 @@ jobs:
         id: reuse-scan
         if: matrix.variant.action == 'reuse'
         continue-on-error: true # findings in an image already published are warnings
-        uses: leinardi/gh-composite-actions/trivy-gate@653088eb158889f64905968d2a1a11d42436d5f4 # v1.6.0
+        uses: leinardi/gh-composite-actions/trivy-gate@1c38d6a64dcdb4b0063f6cb3ced9721ed9022541 # v1.6.1
         with:
           image: ${{ env.IMAGE_REPO }}@${{ matrix.variant.digest }}
           platform: ${{ env.PLATFORMS }}
