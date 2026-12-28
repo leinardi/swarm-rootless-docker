@@ -5,12 +5,14 @@
 # (docs/release.md). An entry here is the only other exception, and every entry must say, in its
 # statement, why the finding does not apply or cannot be fixed here yet, and carry an expiry date
 # that Trivy enforces, after which the finding fails the scans again. Each entry is scoped to the
-# paths it was found in, so the same CVE in a file added later still fails.
+# paths it was found in, or, for an Alpine package (which Trivy reports with no path), to the
+# packages by purl, so the same CVE in a file or a package added later still fails.
 #
 # The entries below are in upstream's docker:29-dind-rootless: Go modules its binaries were built
-# with, which only upstream can rebuild. The image adds no package, the floating tag already
-# resolves to the newest digest (sha256:e56c5ebc87cf108b571f65b11955793eeeda593c7ef40565e368a222c28f9ad9
-# on 2026-12-17), and the daily base rebuild ships upstream's fix within a day of its release.
+# with, which only upstream can rebuild, and Alpine packages it installed before Alpine's fix. The
+# image adds and upgrades no package, the floating tag already resolves to the newest digest
+# (sha256:e56c5ebc87cf108b571f65b11955793eeeda593c7ef40565e368a222c28f9ad9 on 2026-12-28), and the
+# daily base rebuild ships upstream's fix within a day of its release.
 # Review them when they expire: drop an entry the current digest no longer needs, otherwise extend
 # the date by about a month. Within ten days of an expiry the scheduled scan opens a pull request
 # that does this (docs/release.md); an extension of two weeks or less is due again within a week.
@@ -89,3 +91,21 @@ vulnerabilities:
       - usr/local/libexec/docker/cli-plugins/docker-compose
     statement: *upstream-go
     expired_at: 2027-01-17
+  - id: CVE-2026-124747
+    purls:
+      - pkg:apk/alpine/busybox
+      - pkg:apk/alpine/busybox-binsh
+      - pkg:apk/alpine/ssl_client
+    statement: >-
+      A heap overflow in BusyBox wget when it resumes an FTP download; nothing in this image runs
+      wget. Alpine fixed it in 1.38.0-r12, which upstream's newest digest does not carry yet.
+    expired_at: 2027-01-27
+  - id: CVE-2026-150246
+    purls:
+      - pkg:apk/alpine/shadow-libs
+      - pkg:apk/alpine/shadow-subids
+    statement: >-
+      A --prefix confusion in shadow's account tools (usermod); the image has only its libraries and
+      newuidmap, newgidmap and getsubids, not those tools. Alpine fixed it in 4.20.5-r0, which
+      upstream's newest digest does not carry yet.
+    expired_at: 2027-01-27

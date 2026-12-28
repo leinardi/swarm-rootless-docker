@@ -70,9 +70,9 @@ does before the tag exists:
    the previous release was not built on (see below). The `build` job compiled the tests.
 6. Scan it with `trivy-gate` (the latest Trivy, never pinned): a fixable HIGH or CRITICAL finding
    fails the run, the base's own included, and `.trivyignore.yaml` holds the only exceptions, each
-   scoped to its paths, with a statement and an expiry. In base mode alone the gate compares the
-   image with its base digest and fails only on what the image adds, reporting upstream's own as
-   warnings (see below).
+   scoped to its paths (or an Alpine package's purl), with a statement and an expiry. In base mode
+   alone the gate compares the image with its base digest and fails only on what the image adds,
+   reporting upstream's own as warnings (see below).
 7. Wait for the `audit` job (cargo-deny over the commit's dependencies, run alongside the build)
    to have passed in this run attempt. Then read the remote's tags and the version's images once
    more: a higher release, or an image that holds the version, stops the run with nothing pushed.
