@@ -41,8 +41,8 @@ use std::time::Duration;
 use docker_client::attach::{self, WaitCondition};
 use docker_client::bollard::models::ContainerInspectResponse;
 use docker_client::bollard::query_parameters::{
-    CreateContainerOptionsBuilder, ListContainersOptionsBuilder, RemoveContainerOptionsBuilder,
-    StopContainerOptionsBuilder, UploadToContainerOptionsBuilder,
+    CreateContainerOptionsBuilder, InspectImageOptions, ListContainersOptionsBuilder,
+    RemoveContainerOptionsBuilder, StopContainerOptionsBuilder, UploadToContainerOptionsBuilder,
 };
 use docker_client::demux::Framing;
 use docker_client::{CancellationToken, Config, ErrorKind, Limits, bounded};
@@ -242,7 +242,8 @@ pub trait DockerApi: Sync {
 pub struct Bollard {
     client: docker_client::bollard::Docker,
     // The config the client was connected from: the streaming wait speaks to the same engine,
-    // at the same API version (nothing is negotiated, so both send the default).
+    // the same way (nothing is negotiated, so both send no version and the engine answers at its
+    // own).
     config: Config,
     timeout: Duration,
 }
@@ -351,7 +352,9 @@ impl DockerApi for Bollard {
     }
 
     async fn inspect_image(&self, id: &str) -> Result<ImageInfo, DockerError> {
-        let image = self.bounded(self.client.inspect_image(id)).await?;
+        let image = self
+            .bounded(self.client.inspect_image(id, None::<InspectImageOptions>))
+            .await?;
         Ok(ImageInfo {
             id: image.id.ok_or_else(|| missing("an inspected image's ID"))?,
             labels: image
@@ -456,7 +459,8 @@ impl DockerApi for Bollard {
     }
 
     async fn start_container(&self, id: &str) -> Result<(), DockerError> {
-        self.bounded(self.client.start_container(id, None)).await
+        self.bounded(self.client.start_container(id, None)).await?;
+        Ok(())
     }
 
     async fn stop_container(&self, id: &str, timeout_secs: i32) -> Result<(), DockerError> {
@@ -464,7 +468,8 @@ impl DockerApi for Bollard {
         // The engine answers once the container stopped: allow for the stop timeout itself.
         let budget = self.timeout + Duration::from_secs(u64::try_from(timeout_secs).unwrap_or(0));
         self.bounded_by(budget, self.client.stop_container(id, Some(options)))
-            .await
+            .await?;
+        Ok(())
     }
 }
 

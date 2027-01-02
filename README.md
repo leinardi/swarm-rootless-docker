@@ -68,8 +68,8 @@ or later and `--new-bundle-format` (without it, cosign v2 reports `no signatures
 
 ## Host requirements
 
-- **Docker Engine** in Swarm mode, tested on Docker 29. The launcher speaks Docker API 1.53, so an
-  older engine refuses it.
+- **Docker Engine** in Swarm mode, tested on Docker 29. The launcher sends no API version, so an
+  older engine does not refuse it, but older engines are untested.
 - **Unprivileged user namespaces.** On hosts that restrict them through AppArmor (Ubuntu 23.10
   and later, and GitHub's runners), rootlesskit fails with `fork/exec /proc/self/exe: operation
   not permitted` until `kernel.apparmor_restrict_unprivileged_userns=0`. That loosens the
