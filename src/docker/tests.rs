@@ -122,9 +122,9 @@ fn a_missing_socket_is_worded_as_moby_words_it() {
 }
 
 /// An engine that takes the attach over and sends multiplexed frames: the request is moby's
-/// hijacked `ContainerAttach` (stdout, stderr, stream, `Upgrade: tcp`, moby's `Host`), and the
-/// frames come back as stdout and stderr in the order sent, a frame header split across writes
-/// included; the stream ends when the engine closes the connection.
+/// hijacked `ContainerAttach` (stdout, stderr, stream, `Upgrade: tcp`, moby's `Host`), sent
+/// without an API version, and the frames come back as stdout and stderr in the order sent, a frame
+/// header split across writes included; the stream ends when the engine closes the connection.
 #[tokio::test]
 async fn an_attach_reads_the_multiplexed_frames_in_order() {
     let scratch = Scratch::new("attach");
@@ -169,8 +169,7 @@ async fn an_attach_reads_the_multiplexed_frames_in_order() {
     }
     let request = engine.await.unwrap();
     assert!(
-        request.starts_with("post /")
-            && request.contains("/containers/abc/attach?stderr=1&stdout=1&stream=1 http/1.1\r\n"),
+        request.starts_with("post /containers/abc/attach?stderr=1&stdout=1&stream=1 http/1.1\r\n"),
         "{request}"
     );
     assert!(
